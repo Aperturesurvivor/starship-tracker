@@ -1,0 +1,23 @@
+{
+  "name": "starship-tracker",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Follow SpaceX Starship in 3D while it flies",
+  "license": "MIT",
+  "homepage": "https://starship-tracker-amber.vercel.app",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5231 --strictPort",
+    "build": "vite build",
+    "build:check": "vite build --mode check --outDir dist-check --emptyOutDir",
+    "preview": "vite preview --host 127.0.0.1 --port 5231 --strictPort"
+  },
+  "dependencies": {
+    "n8ao": "^2.1.2",
+    "postprocessing": "^6.39.6",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "vite": "^8.4.5"
+  }
+}

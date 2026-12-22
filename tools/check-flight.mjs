@@ -1,0 +1,12 @@
+/* Checks the flight model: node tools/check-flight.mjs */
+import { createFlight, CATCH } from '../src/flight/model.js'; import { qrot, arcOf, geoOf, len, add, scale } from '../src/flight/math.js'; import { PADV } from '../src/flight/model.js';
+const f = createFlight(), D = 180 / Math.PI, T = f.T; let bad = 0; const ok = (n, v, lo, hi) => { const p = v >= lo && v <= hi; if (!p) bad++; console.log(p ? 'ok  ' : 'FAIL', n, v.toFixed(2), `[${lo}, ${hi}]`); };
+const pitch = (t, k = 'ship') => Math.asin(qrot(f.state(t)[k].q, [0, 1, 0])[1]) * D, pad = (t, k) => arcOf(PADV, f.state(t)[k].dir) * 6371000;
+ok('pitch T+30, ball 77.8', pitch(30), 76, 80); ok('pitch T+139, ball 40.4', pitch(139), 38, 43); ok('pitch T+145 booster, ball 57', pitch(145, 'booster'), 50, 64);
+ok('altitude T+30 (m)', f.state(30).ship.h, 1500, 1900); ok('speed at cutoff (km/h)', f.state(T.seco).ship.speed * 3.6, 26000, 26800); ok('altitude at cutoff (km)', f.state(T.seco).ship.h / 1e3, 158, 166);
+ok('booster miss at catch (m)', pad(T.land, 'booster'), 0, 0.5); ok('booster height at catch', f.state(T.land).booster.h, CATCH.booster - .2, CATCH.booster + .2); ok('ship miss at catch (m)', pad(T.catch, 'ship'), 0, 0.5); ok('ship height at catch', f.state(T.catch).ship.h, CATCH.ship - .2, CATCH.ship + .2);
+const h = geoOf(f.state(5256).ship.dir), h2 = geoOf(f.state(74312).ship.dir); ok('latitude at Hawaii check 1', h.lat, 15, 32); ok('longitude at Hawaii check 2', h2.lon, -165, -140);
+let turn = 0, step = 0, at = 0, at2 = 0; for (const k of ['ship', 'booster']) for (const [a, b] of [[0, 1700], [T.deorbitOn - 700, T.catch - .3]]) { let p = null, pv = null; for (let t = a; t < b; t += .1) { if (k === 'booster' && t > 1700) break; const s = f.state(t)[k], P = scale(s.dir, 6371e3 + s.h); if (p) { const w = 2 * Math.acos(Math.min(1, Math.abs(p.q.reduce((n, v, i) => n + v * s.q[i], 0)))) * D * 10, v = len(add(P, p.P, -1)) * 10; if (w > turn) { turn = w; at = t; } if (pv !== null && Math.abs(v - pv) > step) { step = Math.abs(v - pv); at2 = t; } pv = v; } p = { q: s.q, P }; } }
+ok(`fastest turn (deg/s) at ${at.toFixed(0)}`, turn, 0, 25); ok(`largest acceleration (g) at ${at2.toFixed(0)}`, step / .1 / 9.81, 0, 17);
+f.observe('ship', 60, { speed: 1500 / 3.6, alt: 9000 }); ok('webcast reading applies (m)', f.state(60).ship.h, 8950, 9050); ok('wrong reading is dropped', +f.observe('ship', 61, { alt: 90000 }), 0, 0);
+process.exit(bad ? 1 : 0);

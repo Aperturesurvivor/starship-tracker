@@ -1,0 +1,10 @@
+.claude
+*.png.bak
+docs
+README.md
+dist
+node_modules
+shots
+*.zip
+shots
+dist-check

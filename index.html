@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Starship flight tracker</title>
+<meta name="description" content="Follow SpaceX Starship in 3D while it flies. Turn the camera round the ship, the booster and the launch tower."><meta name="theme-color" content="#14161a">
+<style>
+  :root { color-scheme: dark; --ink: #f4f1ec; }
+  * { box-sizing: border-box; margin: 0; }
+  body { overflow: hidden; background: #14161a; color: var(--ink); font: 400 14px/1.4 "Avenir Next", "Helvetica Neue", sans-serif; }
+  #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity .9s; touch-action: none; }
+  .ready #view { opacity: 1; }
+  header { position: fixed; left: 32px; top: 28px; pointer-events: none; text-shadow: 0 1px 14px #0006; }
+  h1 { font-size: 26px; font-weight: 600; letter-spacing: -.01em; }
+  header p { opacity: .86; }
+  #load { position: fixed; left: 32px; right: 32px; bottom: 36px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 24px; z-index: 2; pointer-events: none; transition: opacity .5s; text-shadow: 0 1px 14px #000a; }
+  #pct { font-variant-numeric: tabular-nums; opacity: .86; } #bar { flex: 0 0 100%; height: 3px; background: #fff3; overflow: hidden; } #fill { height: 100%; background: var(--ink); transform: scaleX(0); transform-origin: 0 50%; transition: transform .45s cubic-bezier(.33, 1, .68, 1); }
+  .stopped #pct, .stopped #bar { display: none; } .stopped #wait { max-width: 60ch; }
+  .ready #load { opacity: 0; } .ready.building:not(.quiet) #load { opacity: 1; left: 50%; right: auto; bottom: 50%; width: min(300px, 100vw - 40px); transform: translate(-50%, 50%); }
+  #ui { position: fixed; inset: auto 0 0; padding: 70px 32px 24px; display: flex; flex-wrap: wrap; gap: 14px 40px; justify-content: space-between; align-items: end; background: linear-gradient(#0000, #000a); opacity: 0; transition: opacity .5s; pointer-events: none; }
+  .ready #ui { opacity: 1; } #ui > * { pointer-events: auto; } .bare #ui, .bare header { opacity: 0; pointer-events: none; } .bare #ui > * { pointer-events: none; }
+  nav { display: flex; flex-wrap: wrap; gap: 4px 20px; }
+  button { font: inherit; color: inherit; background: none; border: 0; border-bottom: 1.5px solid transparent; padding: 9px 0 6px; cursor: pointer; opacity: .78; }
+  button:hover { opacity: 1; } button[aria-pressed=true] { opacity: 1; border-color: currentColor; }
+  :focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
+  form { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: end; }
+  label { display: grid; gap: 5px; font-size: 13px; }
+  input { width: 104px; accent-color: #f4f1ec; height: 18px; }
+  #credit { flex-basis: 100%; font-size: 12px; opacity: .7; } #credit a { color: inherit; }
+  #more { display: none; }
+  body::before { content: ''; position: fixed; inset: 0 0 auto; height: 260px; background: linear-gradient(#0007, #0000); pointer-events: none; z-index: 1; opacity: 0; } .ready:not(.inspect):not(.bare)::before { opacity: 1; } header, #corner, #ui { z-index: 2; }
+  .fly { display: none; } body:not(.inspect) .fly { display: block; } body:not(.inspect) .look { display: none; }
+  #clock { font-size: 40px; font-weight: 500; letter-spacing: -.02em; font-variant-numeric: tabular-nums; line-height: 1.15; margin-top: 6px; }
+  dl { display: flex; gap: 6px 26px; margin-top: 10px; font-variant-numeric: tabular-nums; } dt { font-size: 12px; opacity: .8; } dd { margin: 0; font-size: 18px; font-weight: 500; white-space: nowrap; min-width: 62px; }
+  #source { margin-top: 12px; max-width: 330px; font-size: 12.5px; }
+  #corner { position: fixed; right: 32px; top: 22px; display: grid; justify-items: end; gap: 12px; opacity: 0; transition: opacity .5s; } .ready #corner { opacity: 1; } .bare #corner { opacity: 0; pointer-events: none; }
+  #map { width: 240px; height: 120px; clip-path: inset(0 round 14px); }
+  section { flex-basis: 100%; } .row { display: flex; flex-wrap: wrap; gap: 4px 36px; align-items: center; } .set { display: flex; flex-wrap: wrap; gap: 4px 20px; align-items: center; } #next { margin-left: auto; font-variant-numeric: tabular-nums; }
+  .inline { display: flex; align-items: center; } select { font: inherit; color: inherit; background: #0004; border: 0; padding: 6px 8px; clip-path: inset(0 round 7px); } option { color: #111; background: #fff; }
+  button[hidden] { display: none; } button:disabled { opacity: .42; cursor: default; }
+  #time { width: 100%; margin: 10px 0 0; } #ticks { position: relative; height: 30px; margin: 0 8px; } #ticks button { position: absolute; transform: translateX(-50%); font-size: 12px; white-space: nowrap; padding: 4px 2px; }
+  #jump { display: none; } @media (max-width: 1240px) { #ticks { display: none; } #jump { display: block; } }
+  #tools, .short { display: none; }
+  @media (max-width: 760px), (max-height: 480px) {
+    #load { left: 20px; right: 20px; bottom: calc(28px + env(safe-area-inset-bottom)); }
+    header { left: 20px; right: 20px; top: calc(14px + env(safe-area-inset-top)); } #corner { right: 20px; top: calc(8px + env(safe-area-inset-top)); }
+    h1 { font-size: 17px; line-height: 27px; } #clock { font-size: 34px; margin-top: 0; } #phase { margin-top: 8px; font-size: 14px; }
+    dl { display: flex; justify-content: space-between; gap: 12px; max-width: 420px; margin-top: 8px; } dd { font-size: 15px; min-width: 0; } dt { font-size: 11.5px; }
+    #corner nav { gap: 18px; } button { padding: 9px 0 6px; } #map { display: none; }
+    .wide { display: none; } .short { display: inline; }
+    #ui { padding: 56px 20px calc(12px + env(safe-area-inset-bottom)); gap: 4px 18px; } .open #ui { background: linear-gradient(#0000, #000c 64px); }
+    .row, .set { display: contents; } body:not(.inspect) section.fly { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 20px; margin: 0; }
+    #ui button, #ui select { min-height: 44px; } #next { order: 1; flex: 1; margin: 0; font-size: 13.5px; min-height: 44px; display: flex; align-items: center; } #live { order: 2; } #live:disabled { display: none; }
+    #time { order: 3; flex: 0 0 100%; height: 30px; margin: -6px 0 0; touch-action: none; } section nav { order: 4; } section nav button:disabled { display: none; } #play { order: 5; margin-left: auto; } #tools { order: 6; display: block; }
+    .inline, #jump, #source, #credit { display: none; } .open .inline { order: 7; display: flex; gap: 8px; font-size: 14px; } .open #jump { order: 8; display: block; flex: 1; min-width: 0; } .open #source { order: 9; display: block; flex: 0 0 100%; max-width: none; margin: 6px 0 0; font-size: 12.5px; opacity: .86; } .open #credit { display: block; font-size: 11.5px; }
+    select { font-size: 16px; background: #fff2; }
+    nav { flex-wrap: nowrap; gap: 0 18px; } nav button { flex: none; } nav.look { overflow-x: auto; margin: 0 -20px; padding: 0 20px; width: 100vw; max-width: 100vw; scrollbar-width: none; }
+    body.inspect #more { display: block; } form { display: none; } .open form { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 20px; width: 100%; } form input { width: 100%; height: 28px; } form button { justify-self: start; }
+  }
+</style>
+<noscript><style>#load { display: none; }</style></noscript>
+</head>
+<body>
+<canvas id="view" aria-label="Interactive 3D model of the SpaceX Starship V3 stack. Drag to orbit, scroll to zoom."></canvas>
+<header>
+  <h1 id="name">Starship</h1>
+  <div class="fly"><p id="phase"></p><p id="clock"></p>
+    <dl><div><dt>Altitude</dt><dd id="alt"></dd></div><div><dt>Speed</dt><dd id="speed"></dd></div><div><dt>Pitch</dt><dd id="pitch"></dd></div><div><dt>Heading</dt><dd id="head"></dd></div></dl>
+    <p id="source"></p></div>
+  <p class="look">Pad 2, Starbase, Texas</p>
+</header>
+<div id="corner"><nav aria-label="Mode"><button data-mode="flight" type="button">Flight</button><button data-mode="inspect" type="button">Inspect</button></nav><canvas id="map" class="fly" width="480" height="240" role="img" aria-label="World map with the ground track of the ship"></canvas></div>
+<div id="load"><p id="wait" role="status">Loading the 3D model</p><p id="pct" aria-hidden="true">0%</p><div id="bar" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="fill"></div></div></div>
+<div id="ui">
+  <section class="fly" aria-label="Flight controls">
+    <div class="row"><nav aria-label="Follow"><button data-focus="ship" type="button">Ship</button><button data-focus="booster" type="button">Booster</button><button data-focus="pad" type="button"><span class="wide">From the pad</span><span class="short">Pad</span></button></nav>
+      <div class="set"><button id="play" type="button">Pause</button><button id="live" type="button">Go to live time</button><label class="inline">Time rate <select id="rate"><option value="1">1×</option><option value="4">4×</option><option value="20">20×</option><option value="120">120×</option></select></label><button id="webcast" type="button" hidden>Read the webcast</button><select id="jump" aria-label="Go to event"></select><button id="tools" type="button" aria-expanded="false">More</button></div>
+      <p id="next"></p></div>
+    <input id="time" type="range" min="0" max="10000" step="1" value="0" aria-label="Mission time"><div id="ticks"></div>
+  </section>
+  <nav class="look" aria-label="Camera views">
+    <button data-view="stack">Full stack</button><button data-view="site">Launch site</button><button data-view="arms">Catch arms</button><button data-view="fuel">Fuel arm</button><button data-view="mount">Launch mount</button><button data-view="trench">Flame trench</button><button data-view="ship">Ship</button><button data-view="nose">Nose</button><button data-view="tiles">Heat tiles</button><button data-view="aft">Aft flap</button><button data-view="truss">Grid fins</button><button data-view="engines">Engines</button>
+  </nav>
+  <button id="more" class="look" type="button" aria-expanded="false">Adjust the scene</button>
+  <form class="look" onsubmit="return false">
+    <label>Sun height<input id="sun" type="range" min="-3" max="60" step="0.5" value="13"></label>
+    <label>Sun compass heading<input id="dir" type="range" min="0" max="360" step="1" value="114"></label>
+    <label>Separate stages<input id="sep" type="range" min="0" max="30" step="0.1" value="0"></label>
+    <label>Open catch arms<input id="arms" type="range" min="0" max="1" step="0.01" value="0.86"></label>
+    <label>Raise catch arms<input id="height" type="range" min="40" max="131" step="0.5" value="127"></label>
+    <label>Connect fuel arm<input id="fuel" type="range" min="0" max="1" step="0.01" value="1"></label>
+    <label>Tank frost<input id="frost" type="range" min="0" max="1" step="0.01" value="1"></label>
+    <button id="save" type="button">Save photo</button>
+  </form>
+  <p id="credit">Site map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>. Launch data: <a href="https://thespacedevs.com">The Space Devs</a>. Ascent data: <a href="https://github.com/egnaro9/flight-replay">flight-replay</a>. Photo textures: <a href="https://polyhaven.com">Poly Haven</a>. <a href="https://github.com/Aperturesurvivor/starship-tracker" target="_blank" rel="noopener">Source code</a>. Made by a fan. SpaceX has no part in this page.</p>
+</div>
+<script type="module" src="/src/boot.js"></script>
+</body>
+</html>
