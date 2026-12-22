@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "description": "Follow SpaceX Starship in 3D while it flies",
   "license": "MIT",
-  "homepage": "https://starship-tracker-amber.vercel.app",
+  "homepage": "https://josiahwilson.me/starship-tracker/",
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5231 --strictPort",

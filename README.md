@@ -3,7 +3,7 @@
 Follow SpaceX Starship in 3D while it flies, in a normal browser. Turn the camera round the ship, the booster and the
 launch tower while the page shows the time, altitude, speed and pitch of the flight.
 
-**Open it: https://starship-tracker-amber.vercel.app** (phone or computer, no download, no account)
+**Open it: https://josiahwilson.me/starship-tracker/** (phone or computer, no download, no account)
 
 ![Starship leaves Pad 2, with the flight data and the timeline on the screen](shots/tracker.jpg)
 
