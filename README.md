@@ -26,8 +26,8 @@ You need Node.js 22 or later.
     npm run dev      # http://127.0.0.1:5231
     npm run build    # static site in dist/
 
-Every mesh, material and the sky is generated in code with three.js. There are no model files. One photo file
-(`src/surfaces.jpg`) adds wear to the ground, concrete, steel and frost. At run time the page asks Launch Library 2 for the liftoff time.
+Every mesh, material and the sky is generated in code with three.js. There are no model files. Photo files
+add wear (`src/surfaces.jpg`) and the real ground colours (`src/ground/`). At run time the page asks Launch Library 2 for the liftoff time.
 
 The scene is a true local map: x = east, y = up, z = south, in metres, origin on the Pad 2 mount. `src/frame.js` converts
 latitude, longitude and height to scene coordinates, ready for flight tracking.
@@ -54,7 +54,9 @@ The model assumes that each event occurs. It does not know about a changed or ca
 
 - `src/flight/model.js`, `math.js`: position and attitude at any mission time, with no three.js.
 - `src/flight/view.js`: places the vehicles, arms, exhaust and sun. The scene is a flat map within 60 km of the pad and follows the vehicle beyond that.
-- `src/flight/earth.js`: curved Earth. `effects.js`: plumes, entry plasma, steam. `ui.js`: interface. `live.js`: launch time. `webcast.js`: overlay reader.
+- `src/flight/earth.js`: curved Earth. `effects.js`: plumes and entry plasma. `ui.js`: interface. `live.js`: launch time. `webcast.js`: overlay reader.
+- `src/flight/cloud.js`: exhaust cloud, deluge steam and landing haze. `cloud-field.js` fills a coarse 3D grid in a worker, and the shader adds the billows.
+  The cloud is drawn at half size while the view moves. `vents.js`: vapour streams before launch.
 - `src/flight/cold.js`: frost amount and tank level through the flight, cold vapour, falling ice, and the vapour collar near the speed of sound.
   The frost line follows the estimated propellant level. Pattern and colour were matched by eye to photos of fuelled vehicles.
 - `src/boot.js`: small first file. It shows the flight data while the 3D code loads. The launch site is built only when a view needs it.
@@ -77,6 +79,7 @@ Vehicles, lifts and crates on the pad are invented. They show in Inspect mode an
 - `src/pad.js`: Pad 2 tower, catch arms, fuel arm, launch mount, service bunker and flame trench.
 - `src/complex.js`: tank farm, buildings, walls, Tower 1, Starhopper and scrub.
 - `src/site.js`: concrete, tidal flats, scrub, beach, Gulf and the planar water reflection.
+- `src/ground.js`: aerial and satellite photos of the real ground. `src/grass.js`: marsh grass near the camera. `src/lobes.js`: cell noise for the smoke.
 - `src/shadows.js`: splits the sun between a sharp pad shadow map and a wide site map.
 - `src/map-data.json`: OpenStreetMap outlines, made by `tools/bake-map.py` (ODbL, © OpenStreetMap contributors).
 - `src/post.js`: ambient occlusion, still-frame supersampling, bloom and grading.
@@ -85,6 +88,10 @@ Vehicles, lifts and crates on the pad are invented. They show in Inspect mode an
 
 Photo textures: Poly Haven (https://polyhaven.com, CC0): `dirt_aerial_02`, `coast_land_rocks_01`, `aerial_asphalt_01`, `dirty_concrete`.
 They are packed as four grey squares in `src/surfaces.jpg`; `src/photo.js` unpacks them into one texture. If the file does not load, the surfaces stay generated.
+
+Ground: aerial photos from the USGS National Map (NAIP), and Landsat and Blue Marble images from NASA. All are public domain.
+
+The smoke, vapour, sky and ground were matched by eye to frames of Flight 16 from solved camera positions. No broadcast frame is part of this repository.
 
 Dimensions: https://github.com/spacecraft-models/starship/blob/main/dimensions.md (V3 figures, compiled
 October 2026; many are photo estimates). Appearance: Wikimedia Commons photos of Ship 20, Ship 39 and the V3 stack render.

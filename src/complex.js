@@ -102,6 +102,14 @@ export function buildComplex(uniforms, material, towerGeo) {
   mk(near.build()); mk(far.build()); group.userData.gear = mk(gear.build());
   // Tower 1 at Pad 1, 340 m east. It reuses the Pad 2 tower; its own mount is not modelled.
   const t1 = mk(towerGeo); t1.position.set(330, 0, 70.3); t1.rotation.y = (90 - (123.2 - 88.7)) * Math.PI / 180;
+  // Its catch arms rest low, and a lattice-boom crane works beside it (Flight 16 ground cameras).
+  if (towerGeo.userData.arm) { const f = V(-0.45, 0, 0.89); for (const s of [1, -1]) { const a = mk(towerGeo.userData.arm(s)); a.scale.x = 0.78; a.position.set(330 + f.x * 10.4, G + 24, 70.3 + f.z * 10.4).add(V(f.z, 0, -f.x).multiplyScalar(s * 7.3)); a.rotation.y = Math.atan2(-f.z, f.x) + s * 0.25; } }
+  { const c = new Builder(), tan = [0.42, 0.27, 0.11], mt = [0.6, 0.2, 0.5], foot = V(338, G + 2.6, 128), tip = V(352, G + 47, 131), ax = tip.clone().sub(foot), u = V(0, 0, 1), w = ax.clone().normalize().cross(u).normalize();
+    const at = (k, a, d) => foot.clone().addScaledVector(ax, k).addScaledVector(u, a * 1.7).addScaledVector(w, d * 1.7), C = [[-1, -1], [1, -1], [1, 1], [-1, 1]], n = 18;
+    for (const [a, d] of C) c.rod(at(0, a, d), at(1, a * 0.4, d * 0.4), 0.26, tan, mt);
+    for (let i = 0; i < n; i++) for (let j = 0; j < 4; j++) { const p = C[j], q = C[(j + 1) % 4]; c.rib(at(i / n, p[0], p[1]), at((i + 1) / n, q[0], q[1]), 0.16, tan, mt); }
+    c.box(null, 336, G + 2.8, 128, 9, 3.0, 4.4, tan, mt); for (const z of [-3.2, 3.2]) c.box(null, 338, G + 0.75, 128 + z, 10.5, 1.5, 1.3, [0.05, 0.05, 0.05], [0.9, 0, 0.4]);
+    c.rib(tip, V(331, G + 9, 127), 0.05, [0.1, 0.1, 0.1], [0.6, 0.4, 0]); c.rib(tip, V(335, G + 14, 84), 0.3, [0.1, 0.1, 0.1], [0.6, 0.4, 0]); mk(c.build()); }
   return group;
 }
 
@@ -116,7 +124,7 @@ export function buildScrub(map, uniforms, groundY, share = 1) {
     for (let w = 0; w < 12; w++) { const l = all.filter((x) => x[0] === w); if (!l.length) continue; const o = new THREE.InstancedMesh(geo, m, l.length); l.forEach((x, i) => { o.setMatrixAt(i, x[1]); o.setColorAt(i, x[2]); });
       o.computeBoundingSphere(); o.receiveShadow = true; o.castShadow = false; o.userData.far = true; group.add(o); }
   };
-  make(leaf(40, 0.62, 0.028, 0.5, 0.45), 9500, 300, 1.0, (c, r) => { const t = r(); c.setRGB(0.17 + t * 0.13, 0.17 + t * 0.08, 0.065 + t * 0.03); });
-  make(leaf(210, 0.55, 0.10, 0.85, 0.75), 1900, 420, 1.05, (c, r) => { const t = r(); if (t > 0.86) c.setRGB(0.42, 0.38, 0.05); else c.setRGB(0.09 + t * 0.06, 0.12 + t * 0.06, 0.05); });
+  make(leaf(40, 0.62, 0.028, 0.5, 0.45), 9500, 300, 1.0, (c, r) => { const t = r(); c.setRGB(0.19 + t * 0.13, 0.155 + t * 0.08, 0.07 + t * 0.03); });
+  make(leaf(210, 0.55, 0.10, 0.85, 0.75), 1900, 420, 1.05, (c, r) => { const t = r(); c.setRGB(0.10 + t * 0.07, 0.10 + t * 0.05, 0.048); });
   return group;
 }

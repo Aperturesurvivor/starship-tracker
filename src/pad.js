@@ -5,7 +5,7 @@ import { GROUND_Y as G, DECK_Y as D, PAD, headingToYaw } from './frame.js';
 
 /* Pad 2 at Starbase. Local axes: x = along the flame trench (heading 123), z = away from the tower.
    Tower position, trench outline and tower size are survey values from OpenStreetMap. */
-export const TOWER = { x: -20.0, z: -24.7, half: 5.8, top: G + 144.5 };
+export const TOWER = { x: -20.0, z: -24.7, half: 5.8, top: G + 147 };
 const GREY = [0.175, 0.188, 0.205], MG = [0.55, 0.25, 0.9], CLAD = [0.215, 0.225, 0.235], MC = [0.46, 0.75, 0.9], INK = [0.030, 0.034, 0.041], MI = [0.42, 0.15, 0.35];
 const TAN = [0.315, 0.272, 0.212], MT = [0.78, 0.12, 0.85], RUST = [0.105, 0.066, 0.045], MR = [0.85, 0.1, 0.4], GALV = [0.36, 0.375, 0.39], MV = [0.5, 0.6, 0.6], BLK = [0.02, 0.02, 0.022], MB = [0.6, 0.1, 0.3], HOOD = [0.42, 0.455, 0.46], MH = [0.5, 0.2, 0.7];
 
@@ -39,7 +39,7 @@ function rail(b, pts, h = 1.1, col = GALV, step = 1.8) {
 
 /** Integration tower, around its own centre. */
 export function towerGeometry() {
-  const b = new Builder(), rng = mulberry32(3), H = TOWER.half, c = H - 0.75, base = G + 12, BAY = 8.87, N = 14, topY = base + BAY * N, clad = 5;
+  const b = new Builder(), rng = mulberry32(3), H = TOWER.half, c = H - 0.75, base = G + 12, BAY = 9.05, N = 14, topY = base + BAY * N, clad = 5;
   // Speed-core base: a solid steel-faced block with sloped blast skirts on the two back sides.
   const B = 6.3, q = (x0, z0, x1, z1, y0, y1, nu, nv, o = 0) => panels(b, V(x0, y0, z0), V(x1, y0, z1), V(x1, y1, z1), V(x0, y1, z0), nu, nv, TAN.map((t) => t * 0.8), MT, rng);
   q(-B, B, B, B, G, base, 3, 5); q(B, B, B, -B, G, base, 3, 5); q(B, -B, -B, -B, G + 10.4, base, 3, 1); q(-B, -B, -B, B, G + 10.4, base, 3, 1);
@@ -277,7 +277,7 @@ export function buildPad(uniforms) {
   // Catch arms on their carriage. The pivots straddle the tower's front corner.
   const f = V(TOWER.x, 0, TOWER.z).negate().normalize(), side = V(f.z, 0, -f.x), piv = [1, -1].map((s) => f.clone().multiplyScalar(10.4).addScaledVector(side, s * 7.3));
   const carriage = new THREE.Group(); tower.add(carriage); carriage.add(mesh(carriageGeometry(piv)));
-  const fwd = Math.atan2(-f.z, f.x), arms = [1, -1].map((s, i) => { const g = new THREE.Group(); g.position.copy(piv[i]); const a = mesh(armGeometry(s)); g.add(a); carriage.add(g); return g; });
+  const fwd = Math.atan2(-f.z, f.x), arms = [1, -1].map((s, i) => { const g = new THREE.Group(); g.position.copy(piv[i]); const a = mesh(armGeometry(s)); a.scale.x = 0.78; g.add(a); carriage.add(g); return g; });
   const cables = mesh((() => { const b = new Builder(), u = V(1, 0, 1).normalize(), p = u.clone().multiplyScalar(10.2), t = V(u.z, 0, -u.x); for (const s of [-0.5, -0.17, 0.17, 0.5]) for (const e of [-0.9, 0.9]) { const q = p.clone().addScaledVector(t, s).addScaledVector(u, e); b.rib(q.clone(), q.clone().setY(1), 0.035, BLK, MB); } return b.build(); })()); tower.add(cables);
 
   // Ship fuel arm on the west corner.
@@ -292,5 +292,5 @@ export function buildPad(uniforms) {
     if (fuel !== undefined) sqd.rotation.y = qdYaw - (1 - fuel) * 1.35;
   }
   pose({ open: 0.86, height: 127, fuel: 1 });
-  return { pad, pose, towerGeometry: tg, material: m };
+  tg.userData.arm = armGeometry; return { pad, pose, towerGeometry: tg, material: m };
 }

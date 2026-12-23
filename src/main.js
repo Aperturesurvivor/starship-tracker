@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { photo, loadPhoto } from './photo.js';
+import { loadGround } from './ground.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { noiseVolume } from './noise.js';
 import { Sky } from './sky.js';
@@ -7,6 +8,7 @@ import { buildVehicle, BOOSTER_H } from './vehicle.js';
 import { SiteMap, buildApron, Ground, FLATS_Y } from './site.js';
 import { buildPad } from './pad.js';
 import { buildComplex, buildScrub } from './complex.js';
+import { createGrass } from './grass.js';
 import { splitShadows } from './shadows.js';
 import { GROUND_Y, geoToScene, headingToAz } from './frame.js';
 import { createPost } from './post.js';
@@ -15,7 +17,7 @@ import { createUI } from './flight/ui.js';
 import { level, stepDown, isBlank, openContext, note, settled, speed } from './device.js';
 import { progress, stretch, stop } from './load.js';
 import { JITTER } from './flight/effects.js';
-import { KNOWN, currentFlight, clockOffset } from './flight/live.js';
+import { KNOWN, COVER, currentFlight, clockOffset } from './flight/live.js';
 import LAND from './flight/land.png';
 import GULF from './flight/land-gulf.png';
 
@@ -41,8 +43,8 @@ const vehicle = buildVehicle(uniforms), { stack, ship } = vehicle; scene.add(sta
  await pause(); if (coarse) stack.traverse((o) => { if (o.userData.engine) o.castShadow = false; });
 /* The launch site is large. It is built the first time that a view needs it. */
 const map = new SiteMap(level > 1 ? 1024 : 2048), site = []; let pose = () => {}, pad = null, building = null;
-const photos = loadPhoto().then(() => { fresh = true; wake(); }, () => { /* the surfaces keep their generated look */ });
-let gear = null; // vehicles and lifts: the pad is cleared for launch, from about three hours before (estimate)
+const photos = Promise.all([loadPhoto(), loadGround(coarse, Math.min(8, renderer.capabilities.getMaxAnisotropy()))]).then(() => { fresh = true; wake(); }, () => { /* the surfaces keep their generated look */ });
+let grass = null, gear = null; // vehicles and lifts: the pad is cleared for launch, from about three hours before (estimate)
 const clearPad = () => { const on = mode === 'inspect' || clock.t < -10800; if (gear && gear.visible !== on) { gear.visible = on; wide.shadow.needsUpdate = shadowDirty = true; } };
 /** Builds the launch site one time. A quiet build shows no bar, because the site is not in view. */
 const buildSite = (quiet = false) => { document.body.classList.toggle('quiet', quiet); return building ??= makeSite(); };
@@ -51,7 +53,7 @@ const makeSite = async () => {
   const P = buildPad(uniforms); pad = P.pad; pad.updateMatrixWorld(); progress(0.2); await pause();
   const trench = [[-42, -9.15], [42, -9.15], [42, 9.15], [-42, 9.15]].map(([x, z]) => { const v = new THREE.Vector3(x, 0, z).applyMatrix4(pad.matrixWorld); return [v.x, v.z]; });
   const parts = [pad, buildApron(uniforms, trench)]; progress(0.24); await pause(); parts.push(buildComplex(uniforms, P.material, P.towerGeometry)); progress(0.3); await pause(); parts.push(buildScrub(map, uniforms, FLATS_Y, coarse ? 0.4 : 1)); progress(0.34); await pause();
-  for (const o of parts) { scene.add(o); site.push(o); } pose = P.pose; gear = parts[2].userData.gear; clearPad(); await Promise.race([photos, pause(4000)]); await compile(0.36, 'Preparing the graphics'); map.ready = true; wide.shadow.needsUpdate = shadowDirty = true; view.refresh(); document.body.classList.remove('building'); wake();
+  for (const o of parts) { scene.add(o); site.push(o); } grass = createGrass(sky.uniforms, noise, FLATS_Y, coarse); scene.add(grass); site.push(grass); pose = P.pose; gear = parts[2].userData.gear; clearPad(); await Promise.race([photos, pause(4000)]); await compile(0.36, 'Preparing the graphics'); map.ready = true; wide.shadow.needsUpdate = shadowDirty = true; view.refresh(); document.body.classList.remove('building'); wake();
 };
 const ground = new Ground(uniforms, sky.uniforms, map); scene.add(ground.mesh);
 
@@ -119,7 +121,7 @@ const quad = new THREE.BufferGeometry().setAttribute('position', new THREE.Float
 const prepare = (list, target) => { const s = new THREE.Scene(), t = renderer.getRenderTarget(); for (const m of list) s.add(new THREE.Mesh(quad, m)); renderer.setRenderTarget(target); const p = renderer.compileAsync(s, camera); renderer.setRenderTarget(t); return p; };
 let steps = null;
 /** Compiles the shaders in the background, so that the page stays responsive. The bar follows the number of finished shaders. */
-async function compile(a, text) { const t = renderer.getRenderTarget(); renderer.setRenderTarget(post.target); const p = Promise.all([renderer.compileAsync(scene, camera), steps ??= Promise.all([prepare(post.steps(), post.target), prepare([post.grade.material], null)])]); renderer.setRenderTarget(t); progress(a, text);
+async function compile(a, text) { const t = renderer.getRenderTarget(); renderer.setRenderTarget(post.target); const p = Promise.all([renderer.compileAsync(scene, camera), renderer.compileAsync(view.steam.userData.scene, camera), steps ??= Promise.all([prepare(post.steps(), post.target), prepare([post.grade.material], null)])]); renderer.setRenderTarget(t); progress(a, text);
   const all = renderer.info.programs, tick = setInterval(() => progress(a + (0.97 - a) * all.filter((x) => x.isReady()).length / Math.max(1, all.length)), 80); await Promise.race([p, pause(12000)]); clearInterval(tick); }
 let W = 1, H = 1;
 // Moving views draw at a lower scale to hold the frame rate; still views use every pixel.
@@ -154,7 +156,7 @@ const ui = createUI({
   onLive: () => { clock.live = clock.playing = true; clock.rate = 1; fresh = true; wake(); }, onFocus: (k) => follow(k), onWebcast: () => webcast(),
 });
 function load(f) {
-  const same = info?.number === f.number && info?.T0 === f.T0; if (same) return; info = f; view.load(f); ui.load(view.flight, f); const now = liveT(), end = view.flight.T.catch;
+  const same = info?.number === f.number && info?.T0 === f.T0; if (same) return; info = f; sky.uniforms.uCover.value = COVER[f.number] ?? 0.5; view.load(f); ui.load(view.flight, f); const now = liveT(), end = view.flight.T.catch;
   clock.canLive = now > -86400 && now < end + 1800; if (!clock.canLive && clock.live) { clock.live = false; clock.t = -8; } fresh = true; wake();
 }
 /** Matches the mission clock and the path to the numbers on a shared webcast tab. */
@@ -234,7 +236,7 @@ function draw() {
   }
   if (shadowDirty) { renderer.shadowMap.needsUpdate = true; shadowDirty = false; }
   renderer.toneMappingExposure = baseExp * ev;
-  if (mode === 'inspect' || (ground.mesh.visible && camera.position.y < 2500)) ground.render(renderer, scene, camera); post.composer.render();
+  grass?.track(camera.position); if (mode === 'inspect' || (ground.mesh.visible && camera.position.y < 2500)) ground.render(renderer, scene, camera); if (mode === 'flight') view.steam.render(renderer, camera, n > 0 && level < 2 ? 1 : 0.5); post.composer.render();
 }
 let skip = false;
 function frame(now) {
@@ -289,5 +291,5 @@ progress(0.16); load(KNOWN); resize(); clock.playing = false; setMode('flight');
 const refresh = async () => { const f = await currentFlight(); load(f); }; refresh(); setInterval(refresh, 5 * 60e3); clockOffset().then((o) => { clock.offset = o; });
 
 if (import.meta.env.MODE === 'check') { let f0 = 0; setInterval(() => { speed(`${stats.frames - f0} frames per second, scale ${scale.toFixed(2)}`); f0 = stats.frames; }, 1000); }
-if (import.meta.env.MODE === 'check') window.__app = { at(t, k = clock.camera, n = 10) { clock.live = clock.playing = false; clock.t = t; fresh = true; follow(k); lit.at = -1e9; lit.alt = 1; setScale(FULL); post.accum.n = 0; for (let i = 0; i < n; i++) { advance(0); flightLight(performance.now()); draw(); } ui.update(view.state, clock, view.near, view.focus); }, clock, view, ui, setMode, follow, load, advance, flightLight, sky, ground, state, geoToScene, buildSite, go, draw, wake, light, camera, controls, renderer, scene, post, stats, uniforms, ship, sun,
+if (import.meta.env.MODE === 'check') window.__app = { cam(o, n = 24) { this.at(o.t, o.k ?? 'booster', 1); controls.enabled = false; const c = view.centre(view.focus, new THREE.Vector3()), p = o.p, e = o.pitch, y = o.yaw; const put = () => { camera.fov = o.fov; camera.position.set(...p); camera.up.set(0, 1, 0); camera.lookAt(p[0] + Math.sin(y) * Math.cos(e), p[1] + Math.sin(e), p[2] + Math.cos(y) * Math.cos(e)); camera.rotateZ(-(o.roll ?? 0)); camera.updateProjectionMatrix(); controls.target.copy(camera.getWorldDirection(new THREE.Vector3())).multiplyScalar(camera.position.distanceTo(c)).add(camera.position); }; put(); lit.at = -1e9; lit.alt = 1; for (let i = 0; i < 3; i++) { advance(0); put(); flightLight(performance.now()); } this.shot(n); running = true; }, vehicle, at(t, k = clock.camera, n = 10) { clock.live = clock.playing = false; clock.t = t; fresh = true; follow(k); lit.at = -1e9; lit.alt = 1; setScale(FULL); post.accum.n = 0; for (let i = 0; i < n; i++) { advance(0); flightLight(performance.now()); draw(); } ui.update(view.state, clock, view.near, view.focus); }, clock, view, ui, setMode, follow, load, advance, flightLight, sky, ground, state, geoToScene, buildSite, go, draw, wake, light, camera, controls, renderer, scene, post, stats, uniforms, ship, sun,
   get scale() { return scale; }, shot(n = 32) { setScale(FULL); post.accum.n = 0; for (let i = 0; i < n; i++) draw(); } };

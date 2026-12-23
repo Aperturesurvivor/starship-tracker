@@ -1,6 +1,6 @@
 /* The curved Earth as the sky shader sees it below the horizon. Coastlines are Natural Earth; land colours and clouds are procedural. */
 export const EARTH = /* glsl */`
-const float ER = 6371e3; uniform mat3 uFrame; uniform vec3 uSunE; uniform vec2 uCam; uniform float uNear, uDrift; uniform sampler2D uLand, uGulf, uSite;
+const float ER = 6371e3; uniform mat3 uFrame; uniform vec3 uSunE; uniform vec2 uCam; uniform float uNear, uDrift; uniform sampler2D uLand, uGulf, uSite, uGFar, uGWide, uGRegion, uGEarth;
 float hs(vec3 p){ p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
 vec3 stars(vec3 d){ vec3 e = uFrame * d * 190., c = floor(e); float h = hs(c); vec3 o = vec3(hs(c + 7.), hs(c + 13.), hs(c + 29.)) * .6 + .2; float r = length(e - c - o); return vec3(.9, .95, 1.) * step(.988, h) * smoothstep(.13, .0, r) * (.05 + 1.6 * pow(fract(h * 977.), 9.)); }
 float f3(vec3 p, int o){ float a = .5, s = 0.; for (int i = 0; i < max(2, o - CUT); i++) { s += a * n(p); p = p.yzx * 2.03 + 3.7; a *= .52; } return s; }
@@ -14,10 +14,14 @@ vec3 earth(vec3 d, vec3 haze){
   float km = f3(g * 1800., 4), hm = f3(g * 14000., fp < 300. ? 5 : 2), co = f3(g * 420., 5); vec2 jit = vec2(co + km * .4, f3(g * 420. + 31., 5)) * .05;
   float land = smoothstep(.35, .65, landAt(g, jit)), lat = degrees(asin(g.z)), dry = smoothstep(-.12, .22, f3(g * 14. + 5., 5) + .20 * exp(-pow((abs(lat) - 24.) / 9., 2.)) - .10 * exp(-pow(lat / 11., 2.)));
   vec3 green = mix(vec3(.036, .060, .024), vec3(.082, .098, .044), .5 + km), sand = mix(vec3(.30, .225, .145), vec3(.40, .33, .235), .5 + co), ld = mix(green, sand, dry) * (1. + km * .5 + hm * .35);
+  { float lon = degrees(atan(g.y, g.x)); vec3 gl = textureLod(uGEarth, vec2(lon / 360. + .5, .5 - lat / 180.), 0.).rgb; vec2 rq = vec2((lon + 97.15803) / 15.99, (25.99676 - lat) / 14.42); float kr = smoothstep(.5, .44, max(abs(rq.x), abs(rq.y)));
+    if (kr > 0.) gl = mix(gl, textureLod(uGRegion, rq + .5, 0.).rgb, kr); ld = (gl * 1.25 + .012) * (1. + km * .35 + hm * .25); }
   ld = mix(ld, vec3(.62, .66, .70), smoothstep(60., 72., abs(lat) + co * 9.));
   vec2 P = uCam + l.xz; float r = length(P), here = uNear * smoothstep(60e3, 25e3, r);                                                                   // around the launch site: tidal flats and lagoons
   if (here > 0.) { float ex = P.x - (762. + .067 * P.y), sh = f3(vec3(P * .00042, 3.), 6) + .35 * f3(vec3(P * .004, 9.), 4); vec3 flat3 = mix(vec3(.24, .195, .14), vec3(.135, .13, .068), smoothstep(-.12, .16, f3(vec3(P * .0011, 8.), 6)));
     float wet = smoothstep(.05, .12, sh); if (r < 6200.) { vec4 m = texture(uSite, P / 9000. + .5); float k = smoothstep(4450., 4100., max(abs(P.x), abs(P.y))); flat3 = mix(flat3, mix(vec3(.24, .195, .14), vec3(.135, .13, .068), m.r), k); flat3 = mix(flat3, vec3(.4, .345, .26), m.b * k); flat3 = mix(flat3, vec3(.21, .2, .185), smoothstep(.4, .6, m.a) * k); wet = mix(wet, max(m.g, wet * (1. - m.r) * .4), k); }
+    float q9 = max(abs(P.x), abs(P.y)); if (q9 < 39e3) { vec3 ph = textureLod(uGWide, P / 80000. + .5, 0.).rgb; if (q9 < 9900.) ph = mix(ph, textureLod(uGFar, P / 20000. + .5, clamp(log2(fp / 9.8), 0., 6.)).rgb, smoothstep(9900., 8800., q9));
+      vec3 rl = ph / vec3(.57, .48, .35); float kq = smoothstep(39e3, 30e3, q9); flat3 = mix(flat3, vec3(.292, .252, .204) * pow(max(rl, vec3(.02)), vec3(1.4)), kq); wet = mix(wet, smoothstep(.92, 1.2, ph.b / max(ph.r, .01)) * .8, kq * smoothstep(4100., 5200., q9)); }
     float cst = smoothstep(fp + 25., -fp - 25., ex + f3(vec3(P * .003, 1.), 4) * 60.); land = mix(land, cst * (1. - wet * .92), here); ld = mix(ld, flat3 * (1. + hm * .25), here); float beach = cst * smoothstep(-90., -20., ex); ld = mix(ld, vec3(.44, .38, .285), beach * here); }
   float shelf = smoothstep(.0, .5, landAt(g, jit * 6.)); vec3 sea = mix(vec3(.006, .021, .044), vec3(.022, .062, .066), shelf);
   float m0 = max(mu, 0.), am = 1. / (m0 + .15 * pow(max(.5, 93.885 - degrees(acos(clamp(mu, -1., 1.)))), -1.253)); vec3 ex0 = vec3(5.8e-6, 13.5e-6, 33.1e-6) * 8000. + .0026, Ts = exp(-ex0 * min(am, 40.)) * smoothstep(-.02, .05, mu);

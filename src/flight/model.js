@@ -10,7 +10,7 @@ import { RAD, R_EARTH as R, WE, MU, add, scale, dot, cross, len, unit, clamp, sm
 const LAT = 25.9967609, LON = -97.1580349, PADV = vecOf(LAT, LON), UP = [0, 1, 0];
 const INC = 30.5 * RAD, H_ORBIT = 277e3, J2K = 1.5 * 1.08263e-3;
 /** Heights of the booster and ship base above y = 0 when the arms hold them (m). */
-export const CATCH = { booster: 21, ship: 47.3 }, STACK = 72.3;
+export const CATCH = { booster: 67, ship: 47.3 }, STACK = 72.3;
 const hms = (s) => { const [h, m, x] = s.split(':').map(Number); return h * 3600 + m * 60 + x; };
 
 /** Event times (s). The defaults are the published Flight 16 timeline. */

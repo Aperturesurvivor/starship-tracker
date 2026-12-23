@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 /* The scene is a local map: x = east, y = up, z = south, in metres, origin on the Pad 2 mount axis.
    Azimuth 0 in the vehicle code (tiled side, +z) is therefore compass heading 180. */
-export const GROUND_Y = -15;            // pad surface; y = 0 is the booster's nozzle exit plane
+export const GROUND_Y = -9.5;          // pad surface; y = 0 is the booster's nozzle exit plane. Fitted to three Flight 16 camera views
 export const DECK_Y = 2.0;              // top of the launch mount deck
 export const PAD = { lat: 25.9967609, lon: -97.1580349, groundElev: 2.5, trenchHeading: 123.2 };
 

@@ -43,21 +43,22 @@ export function createPost(renderer, scene, camera, coarse = false) {
   // The last pass adds the glow, applies the tone curve and sharpens in one step, which saves two full-size images per frame.
   const glow = level < 2, blend = bloom._fsQuad.render; bloom._fsQuad.render = function (r) { if (this.material !== bloom.blendMaterial) blend.call(this, r); };
   bloom.materialHighPassFilter.fragmentShader = bloom.materialHighPassFilter.fragmentShader.replace('texture2D( tDiffuse, vUv )', 'min( texture2D( tDiffuse, vUv ), vec4( 60. ) )');
-  const grade = new ShaderPass({ uniforms: { tDiffuse: { value: null }, tGlow: { value: null }, uAspect: { value: 1 }, uSharp: { value: coarse ? 0.75 : 0.4 } }, vertexShader: VS,
+  const grade = new ShaderPass({ uniforms: { tDiffuse: { value: null }, tGlow: { value: null }, uAspect: { value: 1 }, uSharp: { value: coarse ? 0.75 : 0.4 }, uLook: { value: new THREE.Vector4(0.52, 1.10, 0.06, 0.16) } }, vertexShader: VS,
     defines: { GLOW: glow ? 1 : 0 },
-    fragmentShader: /* glsl */`uniform sampler2D tDiffuse, tGlow; uniform float uAspect, uSharp; varying vec2 vUv;
+    fragmentShader: /* glsl */`uniform sampler2D tDiffuse, tGlow; uniform float uAspect, uSharp; uniform vec4 uLook; varying vec2 vUv;
       float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+      // Video camera response: a short toe, a straight middle and a soft shoulder. Bright colours lose some saturation, as on a sensor.
+      vec3 film(vec3 c){ c *= toneMappingExposure * uLook.x; c = mix(c, vec3(dot(c, vec3(.2126, .7152, .0722))), uLook.z); return clamp(c * (2.51 * c + .03) / (c * (2.43 * c + .59) + .14), 0., 1.); }
       vec3 tone(vec2 p){ vec3 c = min(texture2D(tDiffuse, p).rgb, vec3(60.));
         #if GLOW
           c += texture2D(tGlow, p).rgb;
         #endif
-        return sRGBTransferOETF(vec4(AgXToneMapping(c), 1.)).rgb; }
+        return sRGBTransferOETF(vec4(film(c), 1.)).rgb; }
       void main(){ vec3 c = tone(vUv); vec2 q = vUv - .5, px = 1. / vec2(textureSize(tDiffuse, 0));
         vec3 n = tone(vUv + vec2(0., px.y)), s = tone(vUv - vec2(0., px.y)), e = tone(vUv + vec2(px.x, 0.)), w = tone(vUv - vec2(px.x, 0.));
         vec3 lo = min(c, min(min(n, s), min(e, w))), hi = max(c, max(max(n, s), max(e, w))); c = clamp(c + (c - (n + s + e + w) * .25) * uSharp, lo, hi); // sharpens, and the limits stop halos
-        float l = dot(c, vec3(.2126, .7152, .0722)); c = mix(vec3(l), c, 1.16);
-        c = mix(c, c * c * (3. - 2. * c), .82);
-        c *= 1. - dot(q * vec2(uAspect, 1.), q * vec2(uAspect, 1.)) * .22;
+        float l = dot(c, vec3(.2126, .7152, .0722)); c = max(mix(vec3(l), c, uLook.y), 0.);
+        c *= 1. - dot(q * vec2(uAspect, 1.), q * vec2(uAspect, 1.)) * uLook.w;
         c += (h(gl_FragCoord.xy) - .5) * .024 * (1. - l * .6); gl_FragColor = vec4(c, 1.); }` });
   if (glow) grade.uniforms.tGlow.value = bloom.renderTargetsHorizontal[0].texture;
   for (const p of level < 2 ? [ao, accum, bloom, grade] : [ao, grade]) composer.addPass(p);

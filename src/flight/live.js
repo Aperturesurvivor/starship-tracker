@@ -2,6 +2,8 @@
 const API = 'https://ll.thespacedevs.com/2.3.0/launches/?search=Starship&ordering=-net&limit=5&mode=detailed', KEEP = 9 * 60e3;
 /** The last flight this copy knows, used when the network has no answer. */
 export const KNOWN = { name: 'Flight 16', number: 16, T0: Date.UTC(2026, 11, 21, 21, 13, 56), timeline: {} };
+/** Share of the sky with cloud. Flight 16 flew in a clear sky; other flights get a mixed one. */
+export const COVER = { 16: 0 };
 // Launch Library event names, matched to the model's events.
 const NAMES = [[/max[- ]?q/i, 'maxq'], [/^meco|main engine cutoff/i, 'meco'], [/stage separation|hot[- ]?stag/i, 'sep'], [/seco|second (stage )?engine cutoff/i, 'seco'], [/entry interface|atmospheric (re-?)?entry/i, 'entry']];
 const seconds = (s) => { const m = /^(-)?P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:([\d.]+)S)?$/.exec(s ?? ''); return m ? (m[1] ? -1 : 1) * ((+m[2] || 0) * 86400 + (+m[3] || 0) * 3600 + (+m[4] || 0) * 60 + (+m[5] || 0)) : null; };

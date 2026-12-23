@@ -141,11 +141,11 @@ void shadeTile(inout vec3 outCol, float d, vec2 g, vec2 id, float fw, float w){
   vec3 rn = h32(floor(id / w * 4. + .5) + 17.);
   vec3 col = vec3(.0125, .0132, .0148) * (.80 + rn.x * .36);
   if (rn.y > .9975) col = vec3(.034, .034, .035);                 // replaced tile, not yet coated
-  float rough = .50 + rn.z * .20, lod = smoothstep(.30, .06, fw);
+  float rough = .24 + rn.z * .10, lod = smoothstep(.30, .06, fw);
   float n1 = gN(vOP * 1.1) * .6 + gN(vOP * 3.3) * .4, n2 = gN(vOP * 9.);
   col *= 1. + n1 * .16 + n2 * .16 * lod;
   float dust = smoothstep(.2, .9, gN(vec3(vOP.x * 1.7, vOP.y * .2, vOP.z * 1.7)) + n1 * .5);
-  col += vec3(.022, .021, .020) * dust * .22; rough += dust * .08;
+  col += vec3(.022, .021, .020) * dust * .22; rough += dust * .14;
   gTilt += (rn.xy - .5) * .034 * lod;                              // tiles never sit perfectly flush
   gTilt += normalize(g + 1e-5) * smoothstep(.016, .002, d) * .42 * smoothstep(.035, .008, fw);
   float gap = lineAA(d, .0055, fw);
@@ -157,7 +157,7 @@ void shadeTile(inout vec3 outCol, float d, vec2 g, vec2 id, float fw, float w){
 
 /** Tile shell laid over the ship's hull; fragments outside the tiled zone are discarded. */
 export function tileShell(uniforms) {
-  const m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.6, metalness: 0, ior: 1.27 });
+  const m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.4, metalness: 0, ior: 1.5 });
   return patch(m, uniforms, {
     key: 'tiles', attr: 'attribute float aArc; varying float vArc;', vert: 'vArc = aArc;',
     decl: `varying float vArc;\n${HEX}
@@ -191,7 +191,7 @@ export function tileShell(uniforms) {
 
 /** Tiles on flat parts (flaps, fairings): projected on the dominant plane. */
 export function tileFlat(uniforms) {
-  const m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.6, metalness: 0, ior: 1.27 });
+  const m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.4, metalness: 0, ior: 1.5 });
   return patch(m, uniforms, {
     key: 'tileflat', decl: HEX, body: /* glsl */`
     vec3 an = abs(vON); float fw = length(fwidth(vOP)) * .7; vec2 g, id;

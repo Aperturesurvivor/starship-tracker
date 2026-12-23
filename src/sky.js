@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { EARTH } from './flight/earth.js';
+import { photoGround } from './ground.js';
 
 /* Single-scattering atmosphere, shared by the sky shader (GLSL) and the sun colour (JS). */
 const RE = 6360e3, RA = 6440e3, HR = 8000, HM = 1200;
-const BR = [5.8e-6, 13.5e-6, 33.1e-6], BM = 1.9e-6, BO = [0.65e-6, 1.88e-6, 0.085e-6];
+const BR = [5.8e-6, 13.5e-6, 33.1e-6], BM = 1.0e-6, BO = [0.65e-6, 1.88e-6, 0.085e-6];
 
 export function sunTransmittance(mu, alt = 50) {
   // March from the ground toward the sun.
@@ -16,7 +17,7 @@ export function sunTransmittance(mu, alt = 50) {
 
 const ATMOS = /* glsl */`
 const float RE = 6360e3, RA = 6440e3, HR = 8000., HM = 1200.;
-const vec3 BR = vec3(5.8e-6, 13.5e-6, 33.1e-6), BO = vec3(.65e-6, 1.88e-6, .085e-6); const float BM = 1.9e-6;
+const vec3 BR = vec3(5.8e-6, 13.5e-6, 33.1e-6), BO = vec3(.65e-6, 1.88e-6, .085e-6); const float BM = 1.0e-6;
 vec3 dens(float h){ return vec3(exp(-h / HR), exp(-h / HM), max(0., 1. - abs(h - 25e3) / 15e3)); }
 vec3 ext(vec3 d){ return BR * d.x + BM * 1.1 * d.y + BO * d.z; }
 uniform float uAlt;
@@ -38,7 +39,7 @@ vec3 atmosphere(vec3 rd, vec3 sd){
     sR += d.x * T * S; sM += d.y * T * S;
     ms += (d.x * BR + d.y * BM) * T * exp(-ext(ol) * .28) * smoothstep(-.18, .25, sd.y);
   }
-  return sR * BR * pr + sM * BM * pm + ms * .065;
+  return (sR * BR * pr + sM * BM * pm + ms * vec3(.052, .058, .070)) * mix(vec3(.50, .51, .56), vec3(1.), smoothstep(-.02, .40, rd.y + smoothstep(2e3, 2e4, hc)));
 }`;
 
 const VERT = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
@@ -57,12 +58,12 @@ export class Sky {
         void main(){ float s = vUv.y * 2. - 1., e = s * abs(s); e = (abs(e) < .0004 ? .0004 : e); e = e * (e > 0. ? 1.5707963 + uDip : 1.5707963 - uDip) - uDip; float a = (vUv.x - .5) * 6.2831853;
           gl_FragColor = vec4(atmosphere(vec3(cos(e) * sin(a), sin(e), cos(e) * cos(a)), uSun) * 20., 1.); }` }));
     this.bakeScene = new THREE.Scene(); this.bakeScene.add(this.bake); this.cam = new THREE.Camera();
-    this.uniforms = { uLut: { value: this.lut.texture }, uSun: { value: this.sun }, uNoise: { value: noise }, uSunCol: { value: new THREE.Vector3() }, uDisc: { value: 1 }, uGround: { value: new THREE.Vector3() }, uCloud: { value: 1 }, uAlt: this.alt, uDip: this.dip,
+    this.uniforms = { uLut: { value: this.lut.texture }, uSun: { value: this.sun }, uNoise: { value: noise }, uSunCol: { value: new THREE.Vector3() }, uDisc: { value: 1 }, uGround: { value: new THREE.Vector3() }, uCloud: { value: 1 }, uCover: { value: 1 }, ...photoGround, uAlt: this.alt, uDip: this.dip,
       uFly: { value: 0 }, uFrame: { value: new THREE.Matrix3() }, uSunE: { value: new THREE.Vector3(0, 1, 0) }, uCam: { value: new THREE.Vector2() }, uNear: { value: 1 }, uLand: { value: null }, uGulf: { value: null }, uSite: { value: null }, uDrift: { value: 0 } };
     this.material = new THREE.ShaderMaterial({
       uniforms: this.uniforms, defines: { CUT: coarse ? 2 : 0 }, side: THREE.BackSide, depthWrite: false, depthFunc: THREE.LessEqualDepth,
       vertexShader: 'varying vec3 vD; void main(){ vD = position; gl_Position = (projectionMatrix * vec4(mat3(viewMatrix) * position, 1.)).xyww; }',
-      fragmentShader: /* glsl */`precision highp sampler3D; uniform sampler2D uLut; uniform sampler3D uNoise; uniform vec3 uSun, uSunCol, uGround; uniform float uDisc, uCloud; varying vec3 vD; uniform float uAlt, uFly; ${MAP}
+      fragmentShader: /* glsl */`precision highp sampler3D; uniform sampler2D uLut; uniform sampler3D uNoise; uniform vec3 uSun, uSunCol, uGround; uniform float uDisc, uCloud, uCover; varying vec3 vD; uniform float uAlt, uFly; ${MAP}
         float n(vec3 p){ return texture(uNoise, p / 32.).r; }
         float fbm(vec2 p, int oct){ float a = .5, s = 0.; mat2 m = mat2(1.6, 1.2, -1.2, 1.6); vec3 q; for (int i = 0; i < oct; i++) { s += a * n(vec3(p, float(i) * 5.3)); p = m * p; a *= .53; } return s; }
         ${EARTH}
@@ -75,16 +76,16 @@ export class Sky {
             vec2 p = d.xz * t;
             // High cirrus, combed by the wind.
             if (uCloud > 0.) { // no cloud work above the clouds
-            float cover = smoothstep(-.25, .4, fbm(p * .33 + 3., 3) + .06), ci = -1.; if (cover > 0.) { vec2 w = p + .9 * vec2(fbm(p * .7, 3), fbm(p * .7 + 9., 3)); ci = fbm(vec2(w.x * .55 + w.y * .35, w.y * 2.6 - w.x * 1.1), 6); }
-            float a = smoothstep(.0, .55, ci + .12) * cover * .62;
+            float cover = uCover > .01 ? smoothstep(-.25, .4, fbm(p * .33 + 3., 3) + .06) : 0., ci = -1.; if (cover > 0.) { vec2 w = p + .9 * vec2(fbm(p * .7, 3), fbm(p * .7 + 9., 3)); ci = fbm(vec2(w.x * .55 + w.y * .35, w.y * 2.6 - w.x * 1.1), 6); }
+            float a = smoothstep(.0, .55, ci + .12) * cover * .62 * uCover;
             // A few low cumulus banks toward the horizon.
-            float cu = -1.; if (d.y < .42) cu = fbm(p * 1.05 + 21., 7) + .12 * smoothstep(.3, .05, d.y) - .16;
-            float b = smoothstep(.03, .20, cu) * smoothstep(.42, .10, d.y) * .85;
+            float cu = -1.; if (d.y < .42 && uCover > .01) cu = fbm(p * 1.05 + 21., 7) + .12 * smoothstep(.3, .05, d.y) - .16;
+            float b = smoothstep(.03, .20, cu) * smoothstep(.42, .10, d.y) * .85 * smoothstep(.0, .3, uCover);
             float cu2 = 0.; if (b > 0.) cu2 = fbm(p * 1.05 + 21. + normalize(uSun.xz + 1e-4) * .16, 6) - .16;
             float shade = exp(-max(cu2, 0.) * 5.);
             // Broken mid-level cloud: cells inside wide fields, lit from the sun side.
             vec2 cp = p * 1.15 + .5 * vec2(fbm(p * .9 + 40., 3), fbm(p * .9 + 51., 3)), sd = normalize(uSun.xz + 1e-4) * .05; float field = fbm(p * .26 + 63., 3) * 1.5 + .03;
-            float ac = fbm(cp * 1.7, 9 - CUT) * 1.05 + abs(fbm(cp * 5.2 + 8., 5 - CUT)) * .35 + field - .05; float e = smoothstep(.02, .42, ac) * .92, ac2 = 0.; if (e > 0.) ac2 = fbm((cp + sd) * 1.7, 4) * 1.05 + field; float body = exp(-max(ac2 - .02, 0.) * 2.1);
+            float ac = uCover > .01 ? fbm(cp * 1.7, 9 - CUT) * 1.05 + abs(fbm(cp * 5.2 + 8., 5 - CUT)) * .35 + field - .05 : -1.; float e = smoothstep(.02, .42, ac) * .92 * uCover, ac2 = 0.; if (e > 0.) ac2 = fbm((cp + sd) * 1.7, 4) * 1.05 + field; float body = exp(-max(ac2 - .02, 0.) * 2.1);
             float phase = .10 + .85 * pow(mu, 5.) * .5 + 1.6 * pow(mu, 60.) * .5;
             vec3 amb = textureLod(uLut, skyUV(normalize(vec3(-uSun.x, .8, -uSun.z))), 0.).rgb;
             if (uAlt > 3e4) sky += stars(d) * smoothstep(3e4, 9e4, uAlt); col = sky; vec3 cCi = uSunCol * phase * .42 + amb * 1.1;
