@@ -75,7 +75,7 @@ export class Ground {
   constructor(uniforms, skyUniforms, map) {
     this.rt = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType, samples: LITE ? 0 : 2, resolveDepthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
     this.radius = { value: 1e6 }; this.cam = new THREE.PerspectiveCamera(); this.tm = new THREE.Matrix4();
-    const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, metalness: 0 });
+    const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, metalness: 0, fog: false }); // the ground mixes in the sky at its own distance
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, { uNoise: uniforms.uNoise, uPhoto: uniforms.uPhoto, uRefl: { value: this.rt.texture }, uTM: { value: this.tm }, uMap: { value: map.layers[0] }, uFar: { value: map.layers[1] }, uLut: skyUniforms.uLut, uDip: skyUniforms.uDip, uRad: this.radius, uAlt: skyUniforms.uAlt, uGNear: photoGround.uGNear, uGFar: photoGround.uGFar });
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; varying vec4 vR; uniform mat4 uTM;')
@@ -114,7 +114,7 @@ export class Ground {
         float isl = smoothstep(.44, .56, mp.r + med * .10 + fin * .06), flats = (1. - smoothstep(.3, .6, mp.b)) * smoothstep(.0, 1., gDist / 500.);
         lvl0 = .30 * mix(.45, 1., smoothstep(20., 80., cameraPosition.y)) * smoothstep(900., 2000., P.y + med * 60. + big * 500.) * smoothstep(700., 200., P.x) * (1. - isl);
         float rim = smoothstep(.30, .42, mp.r + med * .10 + fin * .06) * (1. - isl); sheen = flats * (1. - isl) * smoothstep(-.16, .30, big * 1.1 + med * .35 + strand * .3 - rim * .25) * smoothstep(30., 160., cameraPosition.y);
-        vec3 mudE = vec3(.335, .312, .282) * pow(max(rel, vec3(.05)), vec3(.55)) * (1. + med * .10 + big * .12), islE = vec3(.082, .094, .062) * (1. + med * .30 + fin * .35 + big * .3) * pow(max(al, .1), .4);
+        vec3 mudE = vec3(.205, .200, .186) * pow(max(rel, vec3(.05)), vec3(.55)) * (1. + med * .10 + big * .12), islE = vec3(.082, .094, .062) * (1. + med * .30 + fin * .35 + big * .3) * pow(max(al, .1), .4);
         mudE *= 1. - .42 * rim; pc = mix(pc, mix(mudE, islE, isl), flats * .9); grown = mix(grown, isl, flats * .85);
         c = mix(pc, snd, bch * .55); veg = max(grown, veg * .3);
         float rd = smoothstep(.45, .55, road); vec3 asp = vec3(.215, .205, .19) * (1. + med * .3 + fin * .14 + gr * .16); c = mix(c, asp, rd);
@@ -144,7 +144,7 @@ export class Ground {
           float chop = 0.; if (rough > .01) chop = fbm(vec2(vW.x * .05, vW.z * .016), 6, 0.) + .8 * fbm(vec2(vW.x * .006, vW.z * .0017) + 9., 5, 0.);
           rf = mix(rf, open * (.95 + chop * .55), rough); F = mix(F, .05 + .40 * pow(1. - vd.y, 7.), rough); rf *= mix(vec3(1.), vec3(.80, .86, .86), sea0); rf = mix(vec3(dot(rf, vec3(.3, .6, .1))), rf, mix(.62, .9, sea0));
           float hot = dot(rf, vec3(.2126, .7152, .0722)), top = .75 * dot(textureLod(uLut, skyUV(vec3(-vd.x, .5, -vd.z)), 0.).rgb, vec3(.2126, .7152, .0722)) + .02; rf *= min(1., (top + (hot - top) * .45) / max(hot, 1e-4)); // broken water spreads the glare
-          outgoingLight = mix(outgoingLight, rf, F * wet); { vec3 sk = textureLod(uLut, skyUV(normalize(vec3(-vd.x, max(vd.y, .05), -vd.z))), 0.).rgb; outgoingLight = mix(outgoingLight, mix(vec3(dot(sk, vec3(.3, .6, .1))), sk, .22) * 1.7, sheen * (.10 + .75 * pow(1. - vd.y, 2.5)) * (1. - foam)); } // a thin film of water on the mud shows the sky
+          outgoingLight = mix(outgoingLight, rf, F * wet); { vec3 sk = textureLod(uLut, skyUV(normalize(vec3(-vd.x, max(vd.y, .05), -vd.z))), 0.).rgb; outgoingLight = mix(outgoingLight, mix(vec3(dot(sk, vec3(.3, .6, .1))) * vec3(1.03, 1., .96), sk, .06) * 1.7, sheen * (.08 + 1.05 * pow(1. - vd.y, 2.2)) * (1. - foam)); } // a thin film of water on the mud shows the sky
           outgoingLight = mix(outgoingLight, rb, F * .06 * max(damp, .05) * (1. - wet));
           vec3 hd = -vd; vec3 hz = textureLod(uLut, skyUV(normalize(vec3(hd.x, .012, hd.z))), 0.).rgb;
           if (uDip > 0.) { // in flight: the same air as the curved Earth beyond this disc

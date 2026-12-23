@@ -91,7 +91,7 @@ export function createVeil(noise, skyUniforms, coarse) {
     void main(){ vec3 rd = normalize(vP - uEye); vec2 h = slab(uEye, rd); h.x = max(h.x, 0.); if (h.y <= h.x) discard; float j = hash(gl_FragCoord.xy + uJit), ds = (h.y - h.x) / float(STEPS), od = 0., td = 0.; vec3 m = (uLo + uHi) * .5, s = (uHi - uLo) * .5;
       for (int i = 0; i < STEPS; i++) { float t = h.x + (float(i) + j) * ds; vec3 p = uEye + rd * t, q = p + uShift, e = (p - m) / s; float k = smoothstep(1., .15, length(e)); if (k <= 0.) continue; float a = .5 + .75 * n(q * .055) + .45 * n(q * .13 + 9.) + .2 * n(q * .33); float d = k * max(a + k * .45 - .25, 0.) * ds; od += d; td += d * t; }
       float a = (1. - exp(-od * .0052)) * uAmt; float mu = max(dot(rd, uSun), 0.); a = max(a, smoothstep(.99990, .99997, mu) * smoothstep(.1, .4, a)); if (a < .003) discard; vec3 sky = textureLod(uLut, vec2(.5, .93), 0.).rgb;
-      put(uEye + rd * (td / od)); gl_FragColor = vec4((sky * .95 + uSunCol * (.12 + .10 * pow(mu, 6.))) * a, a); }`);
+      put(uEye + rd * (td / od)); gl_FragColor = vec4((sky * .95 + uSunCol * (.062 + .06 * pow(mu, 6.) + .05 * pow(mu, 40.) + .10 * pow(mu, 500.) + .12 * pow(mu, 4000.))) * a, a); }`);
   o.material.defines = { STEPS: coarse ? 7 : 14 }; o.renderOrder = 14; o.setBox([-560, 40, -230], [20, 520, 420]);
   o.set = (k, time) => { o.visible = k > 0.01; u.uAmt.value = k; u.uShift.value.set(3 * time, 0, 1.35 * time); }; return o;
 }

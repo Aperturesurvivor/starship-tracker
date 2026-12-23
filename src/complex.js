@@ -86,8 +86,7 @@ export function buildComplex(uniforms, material, towerGeo) {
   { const k = [...PLOT, PLOT[0]]; wall(far, k, 1.7, 0.5, CONC.map((v) => v * 0.9), MC, G - 1.4); for (let i = 1; i < 9; i++) wall(near, [k[i], k[i + 1]], 0.5, 0.42, CONC, MC); wall(far, [...VISITOR, VISITOR[0]], 1.5, 0.4, CONC, MC, G - 1.35); }
   clutter(near, gear, mulberry32(58));
   hopper(near, 64.1, -204);
-  // Light masts and a few pickup trucks.
-  for (const [x, z] of [[-48, 2], [-28, 58], [44, 32], [30, -66], [110, -30], [150, -30], [250, -10], [320, -80], [420, 20], [-60, -100], [10, -130]]) { const b = x < 110 ? near : far; b.rod(V(x, G, z), V(x, G + 22, z), 0.2, PIPE, MP, 0.11); b.box(null, x, G + 22, z, 2.8, 0.14, 0.3, PIPE, MP); for (const s of [-1.1, -0.4, 0.4, 1.1]) b.box(null, x + s, G + 21.8, z + 0.1, 0.5, 0.36, 0.3, [0.6, 0.6, 0.58], MD, 0.5); }
+  // A few pickup trucks.
   // Pickup truck: side profile with wheel arches, glazed cab, open bed.
   const prof = (() => { const h = new THREE.Shape(); h.moveTo(-2.8, 0.5); for (const u of [-1.75, 1.8]) { h.lineTo(u - 0.5, 0.42); h.absarc(u, 0.42, 0.5, Math.PI, 0, true); } h.lineTo(2.78, 0.46); h.lineTo(2.82, 0.92); h.quadraticCurveTo(2.75, 1.08, 2.5, 1.12); h.lineTo(1.35, 1.2); h.lineTo(-0.95, 1.2); h.lineTo(-2.8, 1.16); h.closePath(); return new THREE.ExtrudeGeometry(h, { depth: 1.78, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.08, bevelSegments: 3, curveSegments: 10 }).translate(0, 0, -0.89); })();
   const cabin = (inset) => { const h = new THREE.Shape([[1.38, 1.18], [0.55, 1.78], [-0.62, 1.8], [-0.92, 1.18]].map((p) => new THREE.Vector2(...p))), g = new THREE.ExtrudeGeometry(h, { depth: 1.66, bevelEnabled: true, bevelSize: 0.04, bevelThickness: 0.06, bevelSegments: 3 }).translate(0, 0, -0.83), p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, p.getZ(i) * (1 - 0.2 * Math.max(0, p.getY(i) - 1.18)) * inset); g.computeVertexNormals(); return g; }, cab = cabin(1);

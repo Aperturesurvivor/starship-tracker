@@ -106,20 +106,20 @@ export function steelHull(uniforms, kind) {
     col *= mix(1., ps * pf, .30); gRough += (1. - ps) * .22 + (1. - pf) * .10;
     // Frost on loaded cryogenic tanks. It follows the liquid level and leaves a bare, ribbed ring at the common dome.
     if (uFrost.x > .002) {
-      const vec4 TK = ${ship ? 'vec4(7.3, 20.9, 21.5, 30.7)' : 'vec4(5.7, 43.9, 45.35, 63.9)'};
+      const vec4 TK = ${ship ? 'vec4(7.3, 20.9, 21.5, 30.7)' : 'vec4(5.7, 43.9, 45.35, 66.6)'};
       vec2 lim = z < (TK.y + TK.z) * .5 ? TK.xy : TK.zw; float s = az * R, lvl = mix(lim.x, lim.y, uFrost.y), drained = smoothstep(1., .9, uFrost.y);
       float run = gN(vec3(s * 1.5, z * .10, 3.)), fine = gN(vec3(s * 5.2, z * .28, 8.)), lump = gN(vOP * .33) * .6 + gN(vOP * 1.05 + 5.) * .3 + gN(vOP * 3.7) * .22;
       float edge = run * .55 + fine * .3;
       float hold = smoothstep(-.3, 2.4, z - lim.x + edge * .5 + (pf - 1.) * 1.6 + (ps - 1.) * 1.3 + lump * .9) * smoothstep(0., mix(2.2, 3.2, drained), lvl - z + (edge * .35 + (pf - 1.) * 1.3 + (ps - 1.) * 1.1 + lump * .6) * mix(1., 1.6, drained));
-      if (hold > 0.) {
-      float th = clamp(hold * 1.4 - .4 + (uFrost.x * 1.6 - 1.) + lump * 1.15 + run * .3 - .16 * smoothstep(.55, .05, wd) * (.5 + fine) - .55 * smoothstep(.18, .55, gN(vec3(s * 1.1, z * .06, 17.)) + .35 * gN(vec3(s * 3.1, z * .4, 27.))) - (h11(ring * 5.3 + 2.) - .4) * .22, 0., 1.); th *= hold; // melt streaks, and each ring holds a different amount
+${ship ? '' : '      hold = max(hold, (.72 + .2 * lump) * smoothstep(4.2, 2.4, abs(z - 44.6)) * smoothstep(.8, 1., uFrost.x) * smoothstep(.55, .9, uFrost.y)); // cold air from above frosts the common dome too\n'}      if (hold > 0.) {
+      float th = clamp(hold * 1.4 - .4 + (uFrost.x * 1.6 - 1.) + lump * 1.15 + run * .3 - .16 * smoothstep(.55, .05, wd) * (.5 + fine) - .55 * smoothstep(.18, .55, gN(vec3(s * 1.1, z * .06, 17.)) + .35 * gN(vec3(s * 3.1, z * .4, 27.))) - (h11(ring * 5.3 + 2.) - .4) * .10, 0., 1.); th *= hold; // melt streaks, and each ring holds a different amount
       th = clamp(th + ((pf - 1.) * .8 + (ps - 1.) * .5) * hold, 0., 1.); float fr = smoothstep(.0, .46, th);
       // Soft folds where the falling cold air lays the frost down, with a fine crust on top.
       vec3 q3 = vec3(s * .42, z * .34, 6.); vec2 e3 = vec2(.09, 0.);
       #define FOLD(q) (1. - abs(gN((q) + .55 * gN((q) * 1.9 + 7.))) + .22 * gN((q) * 5.1))
       float f0 = FOLD(q3); vec2 fg = vec2(f0 - FOLD(q3 + e3.xyy), f0 - FOLD(q3 + e3.yxy)) / e3.x;
       vec3 q4 = vec3(s * 6.3, z * 5.1, 2.); vec2 cg = vec2(gN(q4) - gN(q4 + e3.xyy), gN(q4) - gN(q4 + e3.yxy)) / e3.x * smoothstep(.12, .02, fw);
-      vec3 ice = mix(vec3(.33, .37, .405), vec3(.50, .525, .55), smoothstep(.05, .95, th)) * (.84 + .28 * h11(ring * 2.7 + 9.)) * (1. + lump * .05 + (f0 - .75) * .07) * mix(1., pf * ps, .32);
+      vec3 ice = mix(vec3(.33, .37, .405), vec3(.50, .525, .55), smoothstep(.05, .95, th)) * (.94 + .10 * h11(ring * 2.7 + 9.)) * (1. + lump * .05 + (f0 - .75) * .07) * mix(1., pf * ps, .32);
       ice *= 1. - (weld * .5 + haz * .3) * (1.3 - th) - riv * .3 * (1.2 - th) - dense * ends * .10 * exp(-sx * sx / .003);
       gTilt = mix(gTilt, gTilt * .22 + fg * .030 + cg * .030, fr);
       col = mix(col, ice, fr * .97); gMetal *= 1. - fr; gRough = mix(gRough, .88, fr);

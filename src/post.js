@@ -43,14 +43,14 @@ export function createPost(renderer, scene, camera, coarse = false) {
   // The last pass adds the glow, applies the tone curve and sharpens in one step, which saves two full-size images per frame.
   const glow = level < 2, blend = bloom._fsQuad.render; bloom._fsQuad.render = function (r) { if (this.material !== bloom.blendMaterial) blend.call(this, r); };
   bloom.materialHighPassFilter.fragmentShader = bloom.materialHighPassFilter.fragmentShader.replace('texture2D( tDiffuse, vUv )', 'min( texture2D( tDiffuse, vUv ), vec4( 60. ) )');
-  const grade = new ShaderPass({ uniforms: { tDiffuse: { value: null }, tGlow: { value: null }, uAspect: { value: 1 }, uSharp: { value: coarse ? 0.75 : 0.4 }, uLook: { value: new THREE.Vector4(0.52, 1.10, 0.06, 0.16) } }, vertexShader: VS,
+  const grade = new ShaderPass({ uniforms: { tDiffuse: { value: null }, tGlow: { value: null }, uAspect: { value: 1 }, uSharp: { value: coarse ? 0.75 : 0.4 }, uLook: { value: new THREE.Vector4(0.52, 1.04, 0.06, 0.20) } }, vertexShader: VS,
     defines: { GLOW: glow ? 1 : 0 },
     fragmentShader: /* glsl */`uniform sampler2D tDiffuse, tGlow; uniform float uAspect, uSharp; uniform vec4 uLook; varying vec2 vUv;
       float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       // Video camera response: a short toe, a straight middle and a soft shoulder. Bright colours lose some saturation, as on a sensor.
       vec3 film(vec3 c){ c *= toneMappingExposure * uLook.x; c = mix(c, vec3(dot(c, vec3(.2126, .7152, .0722))), uLook.z); return clamp(c * (2.51 * c + .03) / (c * (2.43 * c + .59) + .14), 0., 1.); }
       // Broadcast contrast: black falls to zero early and white clips, as in the launch coverage.
-      vec3 punch(vec3 c){ c = clamp(c * 1.09 - .028, 0., 1.); return mix(c, c * c * (3. - 2. * c), .38); }
+      vec3 punch(vec3 c){ c = clamp(c * 1.09 - .028, 0., 1.); c = mix(c, c * c * (3. - 2. * c), .34); float l = dot(c, vec3(.2126, .7152, .0722)), b = clamp((c.b - max(c.r, c.g * .92)) * 2.6, 0., 1.); c = mix(c, vec3(l), .30 * b); c.g += .030 * b; return c; } // a broadcast camera shows a less violet, quieter blue
       vec3 tone(vec2 p){ vec3 c = min(texture2D(tDiffuse, p).rgb, vec3(60.));
         #if GLOW
           c += texture2D(tGlow, p).rgb;

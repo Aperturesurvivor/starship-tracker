@@ -1,3 +1,4 @@
+import { AIR, HAZE } from './flight/baked.js';
 import * as THREE from 'three';
 import { photo, loadPhoto } from './photo.js';
 import { loadGround } from './ground.js';
@@ -33,7 +34,7 @@ renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 
 if (import.meta.env.MODE === 'check') { const g = renderer.getContext(), i = g.getExtension('WEBGL_debug_renderer_info'); note(`${i ? g.getParameter(i.UNMASKED_RENDERER_WEBGL) : ''}, texture ${renderer.capabilities.maxTextureSize}, ${g.getSupportedExtensions().filter((n) => /float/.test(n)).join(' ')}`); }
 stretch(0.2, 1); progress(0.02, 'Building the vehicle');
-const scene = new THREE.Scene();
+const scene = new THREE.Scene(); scene.fog = new THREE.FogExp2(0, 0); scene.fog.color.setRGB(...AIR); // sea air between the camera and distant objects
 splitShadows();
 const camera = new THREE.PerspectiveCamera(30, 1, 0.5, 40000);
 const noise = noiseVolume();
@@ -236,7 +237,7 @@ function draw() {
     sun.position.copy(s).addScaledVector(u, r * Math.cos(a)).addScaledVector(v, r * Math.sin(a)).multiplyScalar(400).add(sun.target.position); shadowDirty = true;
   }
   if (shadowDirty) { renderer.shadowMap.needsUpdate = true; shadowDirty = false; }
-  renderer.toneMappingExposure = baseExp * ev;
+  renderer.toneMappingExposure = baseExp * ev; scene.fog.density = mode === 'flight' ? HAZE * Math.exp(-Math.max(0, camera.position.y) / 1400) : 0;
   grass?.track(camera.position); if (mode === 'inspect' || (ground.mesh.visible && camera.position.y < 2500)) ground.render(renderer, scene, camera); if (mode === 'flight') view.steam.render(renderer, camera, n > 0 && level < 2 ? 1 : 0.5); post.composer.render();
 }
 let skip = false;

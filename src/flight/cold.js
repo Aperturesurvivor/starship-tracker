@@ -18,8 +18,8 @@ export function frostState(t, T) {
 
 /** Cold vapour: a thin falling sheet on the tanks and three vents that drift with the wind. Drawn in booster coordinates. */
 export function createVapour(noise, skyUniforms, coarse) {
-  const u = { uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: skyUniforms.uSunCol, uLut: skyUniforms.uLut, uWind: { value: new THREE.Vector2(-0.906, -0.423) }, uAmt: { value: new THREE.Vector4() }, uTop: { value: 104 }, uFill: { value: 1 }, uCone: { value: 0 }, uRush: { value: 0 } };
-  const o = volume(noise, Object.assign(u, CLOUD), BEHIND + /* glsl */`uniform sampler2D uLut; uniform vec3 uSun, uSunCol; uniform vec2 uWind; uniform vec4 uAmt; uniform float uTop, uFill, uCone, uRush;
+  const u = { uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: skyUniforms.uSunCol, uLut: skyUniforms.uLut, uWind: { value: new THREE.Vector2(-0.906, -0.423) }, uAmt: { value: new THREE.Vector4() }, uTop: { value: 104 }, uFill: { value: 1 }, uCone: { value: 0 }, uRush: { value: 0 }, uHigh: { value: 0 } };
+  const o = volume(noise, Object.assign(u, CLOUD), BEHIND + /* glsl */`uniform sampler2D uLut; uniform vec3 uSun, uSunCol; uniform vec2 uWind; uniform vec4 uAmt; uniform float uTop, uFill, uCone, uRush, uHigh;
     // x: vapour density, y: distance to the hull.
     const float NM = 1.05; // the noise never leaves -NM to NM, so a sum that cannot reach its limit stops early
     float gV; // height inside the plume, -1 at its underside
@@ -33,7 +33,7 @@ export function createVapour(noise, skyUniforms, coarse) {
         out0 = thin * smoothstep(.0, .55, e + .22 * w); }
       }
       if (uRush > .01 && d < 6.) { // in flight the cold air is stripped off the hull and runs down it as a ragged white sheath
-        float down = clamp((64. - p.y) / 64., 0., 1.), th = .30 + .50 * down, zone = p.y < 64.5 ? smoothstep(-16., 0., p.y) : .5 * uAmt.y * smoothstep(-.2, -.7, p.z / max(r, 1.)) * smoothstep(77., 82., p.y) * smoothstep(103.5, 99., p.y);
+        float down = clamp((64. - p.y) / 64., 0., 1.), th = .30 + .50 * down + 1.1 * max(0., n(vec3(p.x * .22, p.y * .09 + uTime * 3., p.z * .22))), zone = p.y < 71. ? smoothstep(mix(-16., -44., uHigh), mix(0., -14., uHigh), p.y) * smoothstep(70.5, 62., p.y + 5. * n(vec3(p.x, p.y * .2 + uTime * 6., p.z))) : .5 * uAmt.y * smoothstep(-.2, -.7, p.z / max(r, 1.)) * smoothstep(77., 82., p.y) * smoothstep(103.5, 99., p.y);
         float k = zone * uRush * exp(-d / th) * 3.2; if (k > .0002) { vec3 q = vec3(p.x * .55, p.y * .20 + uTime * 11., p.z * .55); float e = n(q) + .8 * abs(n(q * 2.1 + 3.)) + (fine ? .5 * abs(n(q * 4.7)) : .1); out0 += k * smoothstep(-.35, .75, e); }
       }
       if (uAmt.z > .01) for (int i = 0; i < 3; i++) {
@@ -65,17 +65,18 @@ export function createVapour(noise, skyUniforms, coarse) {
         gV = 1.; float s = dens(p, true); if (s < THIN) continue;
         float s1 = dens(p + uSun * 1.6, false), s2 = FAR_SHADE == 1 ? dens(p + uSun * 5., false) : s1 * .9, sh = exp(-(s1 * 2.2 + s2 * 4.5) * .75), under = mix(.42, 1., smoothstep(-1.1, .5, gV));
         float a = dot(uSun.xz, uSun.xz), b = dot(p.xz, uSun.xz), miss = length(p.xz - uSun.xz * b / max(a, 1e-4)); if (b < 0.) sh *= mix(.12, 1., smoothstep(3.9, 4.8, miss));
-        float o0 = 1. - exp(-s * ds * .95); vec3 c = vec3(.93, .945, .96) * (uSunCol * (.012 + .21 * sh * ph) + amb * 1.9 * under * (.55 + .45 * exp(-s1 * 2.)) + vec3(1., .36, .11) * uRush * 3.6 * exp(-max(p.y, 0.) / 15.)); // the exhaust lights the vapour next to the engines
+        float o0 = 1. - exp(-s * ds * .95); float cut = 1.; if (uRush > .01 && p.y < 72.) { vec3 b = vec3(p.x, p.y + uTime * 26., p.z); b.xz += 1.5 * vec2(n(b * vec3(.3, .16, .3)), n(b.zxy * vec3(.3, .3, .16) + 7.)); float ridge = .9 * n(b * vec3(.7, .22, .7)) + .8 * n(b * vec3(1.5, .5, 1.5) + 4.) - .55 * abs(n(b * vec3(2.6, 1.1, 2.6))) + .1; cut = mix(1., mix(mix(.30, .80, uHigh), mix(1.08, 1.35, uHigh), smoothstep(-.6, .7, ridge)), min(uRush * 1.6, 1.)); } // streaks and folds in the fast sheath
+        vec3 c = cut * vec3(.93, .945, .96) * (uSunCol * (.012 + .21 * sh * ph) + amb * 1.9 * under * (.55 + .45 * exp(-s1 * 2.)) + vec3(1., .36, .11) * uRush * 3.6 * exp(-max(p.y, 0.) / 15.)); // the exhaust lights the vapour next to the engines
         L += T * o0 * c; w += T * o0; td += T * o0 * t; T *= 1. - o0; if (T < THIN * 6.) break;
       }
       if (w < .004) discard; put(uEye + rd * max(0., td / w - 2.2)); gl_FragColor = vec4(L, w) * behind(td / w);
     }`);
   o.material.defines = { STEPS: coarse ? 28 : 48, THIN: coarse ? '.010' : '.003', FAR_SHADE: coarse ? 0 : 1 }; o.renderOrder = 18; let box = '';
   /** sheet: falling film. ship: 1 while the ship is stacked and loaded. vents: strength. cone: collar strength. sun: direction in booster axes. */
-  o.set = ({ sheet = 0, ship = 0, vents = 0, cone = 0, fill = 1, top = 104, rush = 0 }, time, sun) => {
-    o.visible = sheet > 0.01 || vents > 0.01 || cone > 0.01 || rush > 0.01; if (!o.visible) return; u.uRush.value = rush;
+  o.set = ({ sheet = 0, ship = 0, vents = 0, cone = 0, fill = 1, top = 104, rush = 0, high = 0 }, time, sun) => {
+    o.visible = sheet > 0.01 || vents > 0.01 || cone > 0.01 || rush > 0.01; if (!o.visible) return; u.uRush.value = rush; u.uHigh.value = high;
     u.uAmt.value.set(sheet, ship, vents, 0); u.uCone.value = cone; u.uFill.value = fill; u.uTop.value = top; o.material.uniforms.uTime.value = ((time % 600) + 600) % 600; u.uSun.value.copy(sun);
-    const k = cone > 0.01 ? 'cone' : `${top}`; if (k !== box) { box = k; if (cone > 0.01) o.setBox([-22, 40, -22], [22, 114, 22]); else o.setBox([-48, -14, -32], [12, Math.min(top + 2, 105), 12]); }
+    const k = cone > 0.01 ? 'cone' : `${top}${high > 0.01}`; if (k !== box) { box = k; if (cone > 0.01) o.setBox([-22, 40, -22], [22, 114, 22]); else o.setBox([-48, high > 0.01 ? -46 : -14, -32], [12, Math.min(top + 2, 105), 12]); }
   };
   return o;
 }
@@ -94,7 +95,7 @@ export function createIce(count, skyUniforms) {
   const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.visible = false; o.userData.far = true;
   /** where(t): position and velocity of the booster base on the scene map. */
   o.plan = (where) => { const rng = mulberry32(4243);
-    for (let i = 0; i < count; i++) { const born = -1.7 + 11 * rng() ** 1.7, y = rng() < 0.72 ? 6 + 57 * rng() : 80 + 22 * rng(), lee = y > 70, a = lee ? Math.PI + (rng() - 0.5) * 2 : rng() * 6.2832, w = where(born), out = 0.4 + 1.6 * rng(), sx = Math.sin(a), cz = Math.cos(a), size = 0.03 + 0.15 * rng() ** 3;
+    for (let i = 0; i < count; i++) { const born = -1.7 + 11 * rng() ** 1.7, y = rng() < 0.72 ? 6 + 57 * rng() : 80 + 22 * rng(), lee = y > 70, a = lee ? Math.PI + (rng() - 0.5) * 2 : rng() * 6.2832, w = where(born), out = 0.4 + 1.6 * rng(), sx = Math.sin(a), cz = Math.cos(a), size = 0.02 + 0.09 * rng() ** 3;
       P.set([w.p[0] + sx * 4.65, w.p[1] + y, w.p[2] + cz * 4.65, born], i * 4); V.set([w.v[0] + sx * out, w.v[1], w.v[2] + cz * out, 9 + 15 * Math.sqrt(size)], i * 4); K.set([size, rng(), rng(), rng()], i * 4); }
     for (const k of ['aP', 'aV', 'aK']) g.attributes[k].needsUpdate = true; };
   o.set = (t, floor) => { o.visible = t > -1.8 && t < 34; m.uniforms.uT.value = t; m.uniforms.uFloor.value = floor; };
