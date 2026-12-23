@@ -13,35 +13,40 @@ import { volume, CLOUD } from './effects.js';
 export function createCloud(noise, skyUniforms, coarse, { along, floorY }) {
   const [NX, NY, NZ] = sizeOf(coarse); let bytes = new Uint8Array(NX * NY * NZ * 4);
   const grid = new THREE.Data3DTexture(bytes, NX, NY, NZ); grid.format = THREE.RGBAFormat; grid.minFilter = grid.magFilter = THREE.LinearFilter; grid.unpackAlignment = 1; grid.needsUpdate = true;
-  const u = { uGrid: { value: grid }, uLobe: { value: lobeVolume(coarse ? 48 : 64) }, uSun: skyUniforms.uSun, uSunCol: skyUniforms.uSunCol, uLut: skyUniforms.uLut, uFloor: { value: floorY }, uJet: { value: new THREE.Vector4() }, uDrift: { value: new THREE.Vector3() }, uSize: { value: 1 } };
-  const march = volume(noise, u, /* glsl */`layout(location = 0) out vec4 oColour; layout(location = 1) out vec4 oDepth; uniform sampler3D uGrid, uLobe; uniform sampler2D uLut; uniform vec3 uSun, uSunCol, uDrift; uniform vec4 uJet; uniform float uFloor, uSize;
+  const u = { uGrid: { value: grid }, uLobe: { value: lobeVolume(coarse ? 48 : 64) }, uSun: skyUniforms.uSun, uSunCol: skyUniforms.uSunCol, uLut: skyUniforms.uLut, uFloor: { value: floorY }, uJet: { value: new THREE.Vector4() }, uFire: { value: new THREE.Vector4() }, uDrift: { value: new THREE.Vector3() }, uSize: { value: 1 } };
+  const march = volume(noise, u, /* glsl */`layout(location = 0) out vec4 oColour; layout(location = 1) out vec4 oDepth; uniform sampler3D uGrid, uLobe; uniform sampler2D uLut; uniform vec3 uSun, uSunCol, uDrift; uniform vec4 uJet, uFire; uniform float uFloor, uSize;
     vec4 cell(vec3 p){ return texture(uGrid, (p - uLo) / (uHi - uLo)); }
     float dist(vec4 c){ return c.r * ${SPAN.toFixed(1)} - ${REACH.toFixed(1)}; }
     const mat3 TW = mat3(.36, .48, -.8, -.8, .6, 0., .48, .64, .6); // turns each octave, so no grid shows
     // Round lobes with creases. level 1 is enough to find the surface; level 2 shades it.
-    float lobes(vec3 p, int level){ vec3 q = p / (78. * uSize) + .035 * vec3(n(p * .06), n(p * .06 + 11.), n(p * .06 + 23.)); vec2 a = texture(uLobe, q).rg, b = texture(uLobe, TW * q * 3.7 + .31).rg; float f = a.r * .24 + a.g * .40 + b.r * .23 + b.g * .13;
+    float lobes(vec3 p, int level){ vec3 q = p / (78. * uSize) + .035 * vec3(n(p * .06), n(p * .06 + 11.), n(p * .06 + 23.)); vec2 a = texture(uLobe, q).rg, b = texture(uLobe, TW * q * 3.7 + .31).rg; float f = a.r * .20 + a.g * .34 + b.r * .28 + b.g * .18;
       if (level > 1) f += (texture(uLobe, TW * (TW * q) * 13.).r - .6) * .10 - .055 * abs(n(p * 1.9)) - .035 * abs(n(p * 4.3)); return f; }
     float surface(vec3 p, vec4 c, int level){ float s = dist(c); if (s < -7.2) return s + 1.; return s + (lobes(p - uDrift, level) - .66) * 20. * uSize; }
-    float bulge(vec3 p){ vec2 a = texture(uLobe, (p - uDrift) / (78. * uSize) + .035 * vec3(n((p - uDrift) * .06), n((p - uDrift) * .06 + 11.), n((p - uDrift) * .06 + 23.))).rg; return a.r * .4 + a.g * .6; }
+    // Hollows between the large lobes (x) and between the small lobes (y).
+    vec2 folds(vec3 p){ vec3 q = p / (78. * uSize) + .035 * vec3(n(p * .06), n(p * .06 + 11.), n(p * .06 + 23.)); vec2 a = texture(uLobe, q).rg, b = texture(uLobe, TW * q * 3.7 + .31).rg; return smoothstep(vec2(.42, .36), vec2(.76, .78), vec2(a.r * .4 + a.g * .6, b.r * .6 + b.g * .4)); }
+    // Flame that leaves the two trench mouths and shows through the smoke. uFire: offset of a mouth from the mount (x, z), height, strength.
+    vec3 fire(vec3 p){ vec3 a = p - vec3(uFire.x, uFire.z, uFire.y), b = p + vec3(uFire.x, -uFire.z, uFire.y); float r = min(dot(a * vec3(1., 1.5, 1.), a), dot(b * vec3(1., 1.5, 1.), b)); if (r > 9000.) return vec3(0.);
+      vec3 q = p - uDrift * 9.; float k = exp(-r / 700.) * smoothstep(-.55, .75, n(q * .09) + .45 * n(q * .25) + .15 - r * .00015); return mix(vec3(1., .13, .008), vec3(1., .30, .025), k) * k + vec3(1., .24, .06) * .025 * exp(-r / 2200.); }
     // Slope of the cloud surface over e metres.
     vec3 slope(vec3 p, float e){ vec2 k = vec2(1., -1.); vec3 a = p + e * k.xyy, b = p + e * k.yyx, c = p + e * k.yxy, d = p + e * k.xxx; return normalize(-(k.xyy * surface(a, cell(a), 1) + k.yyx * surface(b, cell(b), 1) + k.yxy * surface(c, cell(c), 1) + k.xxx * surface(d, cell(d), 1)) + 1e-4); }
     void main(){
       vec3 rd = normalize(vP - uEye); vec2 h = slab(uEye, rd); h.x = max(h.x, 0.); if (rd.y < -1e-4) h.y = min(h.y, (uFloor - uEye.y) / rd.y); if (h.y <= h.x) discard;
       float t = h.x + 2. * hash(gl_FragCoord.xy + uJit), j = hash(gl_FragCoord.yx + uJit + 7.), T = 1., w = 0., td = 0., t0 = t, mu = dot(rd, uSun); bool found = false; vec3 L = vec3(0.), N = vec3(0.);
       vec3 sky = textureLod(uLut, vec2(.5, .93), 0.).rgb, amb = mix(vec3(dot(sky, vec3(.33))), sky, .34);
-      float front = mix(.80, 1.35, pow(max(mu, 0.), 5.)), rim = .55 * pow(max(mu, 0.), 9.);
+      float back = smoothstep(.1, -.75, mu), front = mix(.80, 1.35, pow(max(mu, 0.), 5.)) * (1. - .30 * back), rim = .55 * pow(max(mu, 0.), 9.);
       for (int i = 0; i < STEPS; i++) { vec3 p = uEye + rd * t; vec4 c = cell(p); float s = surface(p, c, found ? 2 : 1), fine = .45 + t * .0011;
         if (s > 0. && !found) { found = true; float a = t0, b = t; for (int k = 0; k < 4; k++) { float m = (a + b) * .5; vec3 q = uEye + rd * m; if (surface(q, cell(q), 1) > 0.) b = m; else a = m; } vec3 q = uEye + rd * b; N = c.g < .6 ? slope(q, 2.6) + .7 * slope(q, .7 + t * .0006) : vec3(0.); t = a + fine * j; continue; } // back to the exact edge
         if (s > 0.) { // inside: thin at the edge, then dense. Light is found at each sample, so edges and hollows stay soft.
-          float thick = mix(1.9, 22., c.g), ds = fine * 1.5 + min(s, 6.) * .25 + c.g * 7., o0 = 1. - exp(-ds * smoothstep(0., thick, s) * mix(.95, .016, sqrt(c.g))  ); if (o0 > .001) {
-          vec3 q = p + uSun * 3.2; vec4 a2 = cell(p + uSun * 11.); float od = max(dist(a2) + 1., 0.) * .055, fold = 1.; if (c.g < .6) { od += max(surface(q, cell(q), 1) + 1.2, 0.) * .26 + max(surface(p + uSun * 1.1, c, 2) + .2, 0.) * .30; fold = mix(mix(.12, 1., smoothstep(.42, .76, bulge(p))), 1., c.g); } od *= 1. - .75 * c.g; // thin haze needs only the coarse grid
+          float thick = mix(2.3 + 2.6 * smoothstep(-.1, .5, n((p - uDrift) * .05 + 9.)), 22., c.g), ds = fine * 1.5 + min(s, 6.) * .25 + c.g * 7., o0 = 1. - exp(-ds * smoothstep(0., thick, s) * mix(.95, .016, sqrt(c.g))  ); if (o0 > .001) {
+          vec3 q = p + uSun * 3.2; vec4 a2 = cell(p + uSun * 11.); float od = max(dist(a2) + 1., 0.) * .055, fold = 1., firm = 1. - smoothstep(.25, .6, c.g); if (firm > 0.) { vec2 cr = folds(p - uDrift); od += firm * (max(surface(q, cell(q), 1) + 1.2, 0.) * .26 + max(surface(p + uSun * 1.1, c, 2) + .2, 0.) * .30); fold = mix(1., mix(.12, 1., cr.x) * mix(mix(.22, .95, smoothstep(-.35, .4, n((p - uDrift) * .021 + 5.))), 1.10, cr.y), firm); } od *= 1. - .75 * c.g; // thin haze needs only the coarse grid
          
           float sun = a2.a * (.60 * exp(-od) + .28 * exp(-od * .30) + .17 * exp(-od * .08)), up = max(dist(cell(p + vec3(0., 9., 0.))) + 5., 0.), open = .26 + .74 * exp(-up * .11 * (1. - .6 * c.g));
-          float nl = dot(N, uSun) / 1.7, side = mix(mix(.30, 1.12, smoothstep(-.35, .85, nl)), 1., max(c.g, 1. - T)); sun *= side * mix(fold, 1., .22); open *= mix(.80 + .24 * N.y, 1., c.g); open *= fold; // hollows between the lobes get less light
-          float d = smoothstep(.12, .78, c.b); vec3 alb = mix(vec3(.94, .945, .95), vec3(.72, .52, .39), d), warm = mix(vec3(1.), alb, clamp(od * .5, 0., 1.)); // light that has crossed the cloud turns warm
+          float nl = dot(N, uSun) / 1.7, side = mix(mix(.30, 1.12, smoothstep(-.35, .85, nl)), 1., max(1. - firm, 1. - T)); sun *= side * mix(fold, 1., .22); open *= mix(.80 + .24 * N.y, 1., c.g); open *= fold; // hollows between the lobes get less light
+          float d = smoothstep(.12, .78, c.b); vec3 alb = mix(vec3(.94, .945, .95), vec3(.76, .59, .50), d), warm = mix(vec3(1.), alb, clamp(od * .5, 0., 1.)); // light that has crossed the cloud turns warm
           vec3 J = uJet.xyz - p; float jd = dot(J, J);
-          vec3 col = alb * warm * uSunCol * (.285 * sun * front + rim * exp(-od * 1.4) * a2.a) + alb * amb * .66 * open + alb * vec3(1., .40, .13) * uJet.w * 1.1 * exp(-jd / 2600.) / (jd + 320.);
+          vec3 col = alb * warm * uSunCol * (.35 * sun * front + rim * exp(-od * 1.4) * a2.a) + alb * amb * .56 * (1. - .22 * back) * open + alb * vec3(1., .36, .13) * uJet.w * .46 * exp(-jd / 4200.) / (jd + 320.);
           col += alb * vec3(1., .74, .46) * uSunCol * .022 * smoothstep(.0, .35, c.b) * (1. - .7 * exp(-od)); // sunlight that comes through the dusty exhaust
+          if (uFire.w > .01) { vec3 f = fire(p); col = col * (1. - .85 * min(f.r * 1.6, 1.)) + f * uFire.w; }
           L += T * o0 * col; w += T * o0; td += T * o0 * t; T *= 1. - o0; if (T < .02) break; }
           t += ds; }
         else { t0 = t; t += max(fine, -s * mix(.5, .8, smoothstep(-3., -7., s))); }
@@ -72,7 +77,7 @@ export function createCloud(noise, skyUniforms, coarse, { along, floorY }) {
     last = t;
   };
   /** Position and strength of the flame that lights the cloud. */
-  o.lit = (p, k) => u.uJet.value.set(p.x, p.y, p.z, k); return o;
+  o.lit = (p, k, fire) => { u.uJet.value.set(p.x, p.y, p.z, k); u.uFire.value.set(50 * Math.cos(along), 50 * Math.sin(along), floorY + 11, fire); }; return o;
 }
 
 /** Thin old exhaust high above the pad when the booster comes back. */

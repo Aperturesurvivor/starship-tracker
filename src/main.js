@@ -182,7 +182,7 @@ function follow(k) {
 }
 function advance(dt) {
   if (clock.live) clock.t = liveT(); else if (clock.playing) clock.t = Math.min(clock.t + dt * clock.rate, view.flight.T.catch + 20);
-  JITTER.value = (JITTER.value + 5.588238) % 61; const had = view.state !== null && !fresh; if (had) view.centre(view.focus, old);
+  const had = view.state !== null && !fresh; if (had) view.centre(view.focus, old);
   frameInfo = view.place(clock.t, info.T0 + clock.t * 1000); fresh = false; const mid = frameInfo.mid; if (!had) old.copy(controls.target);
   if (view.focus === 'booster' && clock.t > 7200) { follow('ship'); return frameInfo; } // the booster has left the tower
   if (clock.camera === 'pad' && !frameInfo.near) { follow(view.focus); return frameInfo; }
@@ -226,6 +226,7 @@ function hasMoved() {
   return false;
 }
 function draw() {
+  JITTER.value = (JITTER.value + 5.588238) % 61;
   camera.updateMatrixWorld();
   if (hasMoved()) { post.accum.n = 0; prev.copy(camera.matrixWorld); }
   const n = post.accum.n; if (n > 0) camera.setViewOffset(W, H, halton(n, 2) - 0.5, halton(n, 3) - 0.5, W, H); else camera.clearViewOffset();

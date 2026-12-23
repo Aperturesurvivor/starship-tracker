@@ -65,7 +65,7 @@ export function createVapour(noise, skyUniforms, coarse) {
         gV = 1.; float s = dens(p, true); if (s < THIN) continue;
         float s1 = dens(p + uSun * 1.6, false), s2 = FAR_SHADE == 1 ? dens(p + uSun * 5., false) : s1 * .9, sh = exp(-(s1 * 2.2 + s2 * 4.5) * .75), under = mix(.42, 1., smoothstep(-1.1, .5, gV));
         float a = dot(uSun.xz, uSun.xz), b = dot(p.xz, uSun.xz), miss = length(p.xz - uSun.xz * b / max(a, 1e-4)); if (b < 0.) sh *= mix(.12, 1., smoothstep(3.9, 4.8, miss));
-        float o0 = 1. - exp(-s * ds * .95); vec3 c = vec3(.93, .945, .96) * (uSunCol * (.012 + .21 * sh * ph) + amb * 1.9 * under * (.55 + .45 * exp(-s1 * 2.)) + vec3(1., .50, .22) * uRush * 1.1 * exp(-max(p.y, 0.) / 7.)); // the exhaust lights the vapour next to the engines
+        float o0 = 1. - exp(-s * ds * .95); vec3 c = vec3(.93, .945, .96) * (uSunCol * (.012 + .21 * sh * ph) + amb * 1.9 * under * (.55 + .45 * exp(-s1 * 2.)) + vec3(1., .36, .11) * uRush * 3.6 * exp(-max(p.y, 0.) / 15.)); // the exhaust lights the vapour next to the engines
         L += T * o0 * c; w += T * o0; td += T * o0 * t; T *= 1. - o0; if (T < THIN * 6.) break;
       }
       if (w < .004) discard; put(uEye + rd * max(0., td / w - 2.2)); gl_FragColor = vec4(L, w) * behind(td / w);

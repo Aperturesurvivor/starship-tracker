@@ -55,8 +55,8 @@ export function createPlume(noise, rings, exit) {
           float g = exp(-pow(d / rj, 2.) * 2.2) * uOn[q]; float cell = uExit * (5.2 + .5 * sin(floor((a - uRing[q].z) / seg + .5) * 2.4 + float(q))), m = abs(fract((y + flick * .5) / cell - .25) - .5) * 2.; jets += g; hot += g * pow(m, 5.) * exp(-y / (cell * 2.2)) * (1. - uVac); }
         float core = exp(-q2 * q2 * 2.4) * smoothstep(0., merge, y) * pow(R0 / Rc, mix(.7, 1.35, uVac));
         core *= max(0., 1. + flick * mix(2.3, .35, uVac) * smoothstep(.05, .8, q2 + s * 1.6));
-        vec3 cJet = mix(vec3(1.7, .95, .62), vec3(.62, .72, 1.75), uVac), cHot = vec3(2.4, 1.9, 1.7), cCore = mix(mix(mix(vec3(2.5, 1.95, 1.65), vec3(2.0, .98, .80), smoothstep(.35, 1.0, q2)), vec3(1.55, .95, .92), smoothstep(.06, .6, s)), vec3(.50, .56, 1.15), uVac);
-        vec3 e = cJet * jets * sep * mix(.42, .16, uVac) + cHot * hot * 2.6 + cCore * core * fade * mix(.27, .022, uVac);
+        vec3 cJet = mix(vec3(1.7, .95, .62), vec3(.62, .72, 1.75), uVac), cHot = mix(vec3(2.6, 1.55, .72), vec3(2.4, 1.9, 1.7), uVac), cCore = mix(mix(mix(vec3(2.5, 1.95, 1.65), vec3(2.0, .98, .80), smoothstep(.35, 1.0, q2)), vec3(1.55, .95, .92), smoothstep(.06, .6, s)), vec3(.50, .56, 1.15), uVac);
+        vec3 e = cJet * jets * sep * mix(.13, .16, uVac) + cHot * hot * mix(1.2, 2.6, uVac) + cCore * core * fade * mix(.27 * smoothstep(-2., 16., y), .022, uVac);
         L += e * ds; float dw = dot(e, vec3(1.)) * ds; w += dw; td += t * dw; al += core * fade * ds * mix(.035, .0, uVac);
       }
       L *= uPow * 6.; if (w < 1e-4) discard; float a = (1. - exp(-al * uPow * 1.8)) * .9; put(uEye + rd * (td / w)); gl_FragColor = vec4(min(L, vec3(240.)), a) * behind(td / w);
