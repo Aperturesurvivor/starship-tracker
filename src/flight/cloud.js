@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { createField, sizeOf, REACH, SPAN } from './cloud-field.js';
 import { lobeVolume } from '../lobes.js';
 import { volume, CLOUD } from './effects.js';
+import { createBaked } from './baked.js';
 
 /* Exhaust cloud, deluge steam and landing dust. Every puff is a pure function of mission time, so the timeline can jump.
    The puffs fill a coarse 3D grid with the distance to the cloud surface, the light that gets through from the sun, and the open sky above.
@@ -65,12 +66,15 @@ export function createCloud(noise, skyUniforms, coarse, { along, floorY }) {
     r.getDrawingBufferSize(size); CLOUD.uCloudPx.value.set(1 / size.x, 1 / size.y, o.visible ? 1 : 0); if (!o.visible) return; v.uPx.value.set(1 / size.x, 1 / size.y); low.setSize(Math.ceil(size.x * scale), Math.ceil(size.y * scale));
     const t = r.getRenderTarget(), a = r.getClearAlpha(), auto = r.shadowMap.autoUpdate, need = r.shadowMap.needsUpdate; r.getClearColor(clear); r.shadowMap.autoUpdate = r.shadowMap.needsUpdate = false; r.setClearColor(0, 0); r.setRenderTarget(low); r.clear(); r.render(alone, camera); r.setRenderTarget(t); r.setClearColor(clear, a); r.shadowMap.autoUpdate = auto; r.shadowMap.needsUpdate = need;
   };
+  const baked = createBaked(noise, u, coarse, { along, floorY }); alone.add(baked.mesh);
+  o.stored = baked;
   const compute = createField(coarse, along, floorY); let has = false, shown = null, busy = false, next = null, worker = null, spare = null, last = 0;
   try { worker = new Worker(new URL('./cloud.worker.js', import.meta.url), { type: 'module' }); worker.onmessage = (e) => { busy = false; next = e.data; }; worker.onerror = () => { worker = null; }; worker.postMessage({ coarse, along, floorY }); } catch { worker = null; }
   const show = (box, t, bursts) => { shown = t; o.visible = has = !!box; if (!box) return; o.setBox(box.lo, box.hi); march.setBox(box.lo, box.hi); grid.image.data = bytes; grid.needsUpdate = true; u.uSize.value = bursts[bursts.length - 1].kind === 'ring' ? 0.8 : 1; };
   /** bursts: { from, to, kind: 'jet' | 'dome' | 'ring', size, share }. During playback a worker fills the grid. A jump in time fills it here, at once. */
   o.set = (t, bursts) => {
-    u.uDrift.value.set(-3 * t, 1.6 * t, -1.35 * t); o.visible = has; if (shown !== null && Math.abs(shown - t) < 1e-4) return; const S = skyUniforms.uSun.value, sun = [S.x, S.y, S.z];
+    u.uDrift.value.set(-3 * t, 1.6 * t, -1.35 * t); if (t < 60) { baked.start(); if (baked.set(t) === 'on') { march.visible = false; o.visible = true; o.setBox(...baked.box); shown = null; return; } } else baked.mesh.visible = false;
+    march.visible = true; o.visible = has; if (shown !== null && Math.abs(shown - t) < 1e-4) return; const S = skyUniforms.uSun.value, sun = [S.x, S.y, S.z];
     if (next && Math.abs(next.t - t) < 2.5) { const old = bytes; bytes = next.bytes; show(next.box, next.t, bursts); next = null; spare = old; }
     if (!worker || shown === null || Math.abs(shown - t) > 2.5) { show(compute(t, bursts, sun, bytes), t, bursts); return; }
     if (!busy && !next) { busy = true; const b = spare ?? new Uint8Array(bytes.length); spare = null; worker.postMessage({ t: t + Math.min(0.04, Math.max(0, t - last)), bursts, sun, bytes: b }, [b.buffer]); }

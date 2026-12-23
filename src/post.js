@@ -49,14 +49,16 @@ export function createPost(renderer, scene, camera, coarse = false) {
       float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       // Video camera response: a short toe, a straight middle and a soft shoulder. Bright colours lose some saturation, as on a sensor.
       vec3 film(vec3 c){ c *= toneMappingExposure * uLook.x; c = mix(c, vec3(dot(c, vec3(.2126, .7152, .0722))), uLook.z); return clamp(c * (2.51 * c + .03) / (c * (2.43 * c + .59) + .14), 0., 1.); }
+      // Broadcast contrast: black falls to zero early and white clips, as in the launch coverage.
+      vec3 punch(vec3 c){ c = clamp(c * 1.09 - .028, 0., 1.); return mix(c, c * c * (3. - 2. * c), .38); }
       vec3 tone(vec2 p){ vec3 c = min(texture2D(tDiffuse, p).rgb, vec3(60.));
         #if GLOW
           c += texture2D(tGlow, p).rgb;
         #endif
-        return sRGBTransferOETF(vec4(film(c), 1.)).rgb; }
+        return punch(sRGBTransferOETF(vec4(film(c), 1.)).rgb); }
       void main(){ vec3 c = tone(vUv); vec2 q = vUv - .5, px = 1. / vec2(textureSize(tDiffuse, 0));
         vec3 n = tone(vUv + vec2(0., px.y)), s = tone(vUv - vec2(0., px.y)), e = tone(vUv + vec2(px.x, 0.)), w = tone(vUv - vec2(px.x, 0.));
-        vec3 lo = min(c, min(min(n, s), min(e, w))), hi = max(c, max(max(n, s), max(e, w))); c = clamp(c + (c - (n + s + e + w) * .25) * uSharp, lo, hi); // sharpens, and the limits stop halos
+        vec3 lo = min(c, min(min(n, s), min(e, w))), hi = max(c, max(max(n, s), max(e, w))); c = clamp(c + (c - (n + s + e + w) * .25) * uSharp, lo - .035, hi + .035); // sharpens, with the thin edge line that a video camera adds
         float l = dot(c, vec3(.2126, .7152, .0722)); c = max(mix(vec3(l), c, uLook.y), 0.);
         c *= 1. - dot(q * vec2(uAspect, 1.), q * vec2(uAspect, 1.)) * uLook.w;
         c += (h(gl_FragCoord.xy) - .5) * .024 * (1. - l * .6); gl_FragColor = vec4(c, 1.); }` });

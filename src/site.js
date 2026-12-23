@@ -82,7 +82,7 @@ export class Ground {
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvec4 wp = modelMatrix * vec4(position, 1.); vW = wp.xyz; vR = uTM * wp;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
         ${NOISE} uniform sampler2D uRefl, uLut; varying vec3 vW; varying vec4 vR; ${MAP}
-        uniform float uRad, uAlt; float wet, gDist, foam, calm, sea0; vec2 rip; uniform sampler2D uMap, uFar, uGNear, uGFar; const float NEARW = ${NEAR}., FARW = ${FAR}.;`)
+        uniform float uRad, uAlt; float wet, gDist, foam, calm, sea0, sheen; vec2 rip; uniform sampler2D uMap, uFar, uGNear, uGFar; const float NEARW = ${NEAR}., FARW = ${FAR}.;`)
         .replace('#include <color_fragment>', `#include <color_fragment>
         vec2 P = vW.xz; float fa = length(dFdx(P)), fb = length(dFdy(P)), fw = min(max(fa, fb), sqrt(fa * fb) * 1.1) * .8; /* flat angles keep the detail across the view */ gDist = length(vW - cameraPosition);
         vec2 T = vec2(P.x * .8368 + P.y * .5476, -P.x * .5476 + P.y * .8368); if (abs(T.x) < 41.9 && abs(T.y) < 9.1) discard;   // flame trench
@@ -94,7 +94,7 @@ export class Ground {
         float ex = P.x - (762. + .067 * P.y) + fbm(vec2(P.y * .02, 3.), 5, 0.) * 26.;   // metres seaward of the shoreline
         float surf = smoothstep(150., 0., ex) * step(0., ex), sea = smoothstep(-1., 1., ex);
         vec2 P2 = vec2(P.x * .81 + P.y * .59, -P.x * .59 + P.y * .81); vec4 ph1 = texture(uPhoto, P / 20.), ph2 = texture(uPhoto, P2 / 71. + .31), ph3 = texture(uPhoto, P2.yx / vec2(420., 190.)); // three scales hide the repeat
-        float south = smoothstep(380., 620., P.y); vec3 c = vec3(0.); float water = 1., damp = 1.; wet = 1.; if (sea < 1.) { // open water needs none of the land
+        sheen = 0.; float south = smoothstep(380., 620., P.y); vec3 c = vec3(0.); float water = 1., damp = 1.; wet = 1.; if (sea < 1.) { // open water needs none of the land
         // Silt, algae mats, salt crust
         float strand = fbm(vec2(P.x * .021 + med * .5, P.y * .0052) + 3., 8, fw * .021), ridge = fbm(vec2(P.x * .010, P.y * .0030) + 71., 9, fw * .010); // everything here is drawn out along the coast
         vec3 mud = mix(vec3(.170, .138, .098), vec3(.355, .300, .228), smoothstep(-.3, .3, strand + med * .6)) * (1. + fin * .42 + gr * .42);
@@ -113,8 +113,9 @@ export class Ground {
         // The tidal flats on the flight day: even grey-brown mud, and dark marsh islands with sharp outlines from the survey.
         float isl = smoothstep(.44, .56, mp.r + med * .10 + fin * .06), flats = (1. - smoothstep(.3, .6, mp.b)) * smoothstep(.0, 1., gDist / 500.);
         lvl0 = .30 * mix(.45, 1., smoothstep(20., 80., cameraPosition.y)) * smoothstep(900., 2000., P.y + med * 60. + big * 500.) * smoothstep(700., 200., P.x) * (1. - isl);
-        vec3 mudE = vec3(.325, .292, .252) * pow(max(rel, vec3(.05)), vec3(.55)) * (1. + med * .10 + big * .12), islE = vec3(.098, .098, .066) * (1. + med * .30 + fin * .35 + big * .3) * pow(max(al, .1), .4);
-        pc = mix(pc, mix(mudE, islE, isl), flats * .85); grown = mix(grown, isl, flats * .85);
+        float rim = smoothstep(.30, .42, mp.r + med * .10 + fin * .06) * (1. - isl); sheen = flats * (1. - isl) * smoothstep(-.16, .30, big * 1.1 + med * .35 + strand * .3 - rim * .25) * smoothstep(30., 160., cameraPosition.y);
+        vec3 mudE = vec3(.335, .312, .282) * pow(max(rel, vec3(.05)), vec3(.55)) * (1. + med * .10 + big * .12), islE = vec3(.082, .094, .062) * (1. + med * .30 + fin * .35 + big * .3) * pow(max(al, .1), .4);
+        mudE *= 1. - .42 * rim; pc = mix(pc, mix(mudE, islE, isl), flats * .9); grown = mix(grown, isl, flats * .85);
         c = mix(pc, snd, bch * .55); veg = max(grown, veg * .3);
         float rd = smoothstep(.45, .55, road); vec3 asp = vec3(.215, .205, .19) * (1. + med * .3 + fin * .14 + gr * .16); c = mix(c, asp, rd);
         c = mix(c, snd * .55, smoothstep(-14., 0., ex) * (1. - sea) * .8);
@@ -143,7 +144,7 @@ export class Ground {
           float chop = 0.; if (rough > .01) chop = fbm(vec2(vW.x * .05, vW.z * .016), 6, 0.) + .8 * fbm(vec2(vW.x * .006, vW.z * .0017) + 9., 5, 0.);
           rf = mix(rf, open * (.95 + chop * .55), rough); F = mix(F, .05 + .40 * pow(1. - vd.y, 7.), rough); rf *= mix(vec3(1.), vec3(.80, .86, .86), sea0); rf = mix(vec3(dot(rf, vec3(.3, .6, .1))), rf, mix(.62, .9, sea0));
           float hot = dot(rf, vec3(.2126, .7152, .0722)), top = .75 * dot(textureLod(uLut, skyUV(vec3(-vd.x, .5, -vd.z)), 0.).rgb, vec3(.2126, .7152, .0722)) + .02; rf *= min(1., (top + (hot - top) * .45) / max(hot, 1e-4)); // broken water spreads the glare
-          outgoingLight = mix(outgoingLight, rf, F * wet);
+          outgoingLight = mix(outgoingLight, rf, F * wet); { vec3 sk = textureLod(uLut, skyUV(normalize(vec3(-vd.x, max(vd.y, .05), -vd.z))), 0.).rgb; outgoingLight = mix(outgoingLight, mix(vec3(dot(sk, vec3(.3, .6, .1))), sk, .22) * 1.7, sheen * (.10 + .75 * pow(1. - vd.y, 2.5)) * (1. - foam)); } // a thin film of water on the mud shows the sky
           outgoingLight = mix(outgoingLight, rb, F * .06 * max(damp, .05) * (1. - wet));
           vec3 hd = -vd; vec3 hz = textureLod(uLut, skyUV(normalize(vec3(hd.x, .012, hd.z))), 0.).rgb;
           if (uDip > 0.) { // in flight: the same air as the curved Earth beyond this disc

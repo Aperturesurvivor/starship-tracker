@@ -94,7 +94,7 @@ export function createIce(count, skyUniforms) {
   const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.visible = false; o.userData.far = true;
   /** where(t): position and velocity of the booster base on the scene map. */
   o.plan = (where) => { const rng = mulberry32(4243);
-    for (let i = 0; i < count; i++) { const born = -1.7 + 11 * rng() ** 1.7, y = rng() < 0.72 ? 6 + 57 * rng() : 80 + 22 * rng(), lee = y > 70, a = lee ? Math.PI + (rng() - 0.5) * 2 : rng() * 6.2832, w = where(born), out = 0.4 + 1.6 * rng(), sx = Math.sin(a), cz = Math.cos(a), size = 0.05 + 0.34 * rng() ** 3;
+    for (let i = 0; i < count; i++) { const born = -1.7 + 11 * rng() ** 1.7, y = rng() < 0.72 ? 6 + 57 * rng() : 80 + 22 * rng(), lee = y > 70, a = lee ? Math.PI + (rng() - 0.5) * 2 : rng() * 6.2832, w = where(born), out = 0.4 + 1.6 * rng(), sx = Math.sin(a), cz = Math.cos(a), size = 0.03 + 0.15 * rng() ** 3;
       P.set([w.p[0] + sx * 4.65, w.p[1] + y, w.p[2] + cz * 4.65, born], i * 4); V.set([w.v[0] + sx * out, w.v[1], w.v[2] + cz * out, 9 + 15 * Math.sqrt(size)], i * 4); K.set([size, rng(), rng(), rng()], i * 4); }
     for (const k of ['aP', 'aV', 'aK']) g.attributes[k].needsUpdate = true; };
   o.set = (t, floor) => { o.visible = t > -1.8 && t < 34; m.uniforms.uT.value = t; m.uniforms.uFloor.value = floor; };
